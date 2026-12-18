@@ -962,6 +962,29 @@ function saveGeminiKeyAndExtend() {
 
 async function callGeminiExtendApi(apiKey, payload, withSearch = true) {
     const body = withSearch ? payload : { ...payload, tools: undefined };
+    const isVertexExpress = apiKey.startsWith('AQ.');
+
+    // Prefer our Cloudflare Pages Function (/api/extend) so BOTH AIzaSy... and AQ.... (Vertex AI Express Mode) work without browser CORS blocks
+    try {
+        const proxyRes = await fetch('/api/extend', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ apiKey, payload: body })
+        });
+        if (proxyRes.status !== 404 && proxyRes.status !== 405) {
+            if (!proxyRes.ok) {
+                const err = new Error(`HTTP ${proxyRes.status}`);
+                err.status = proxyRes.status;
+                throw err;
+            }
+            return await proxyRes.json();
+        }
+    } catch (proxyErr) {
+        if (proxyErr?.status) throw proxyErr;
+        if (isVertexExpress) throw proxyErr;
+    }
+
+    // Local dev fallback for AIzaSy... keys when Pages Functions aren't running
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
     const response = await fetch(apiUrl, {
         method: 'POST',
@@ -1015,7 +1038,7 @@ async function generateExtendedContent() {
     const userQuery = `今天日期：${todayStr}\n主題看板：「${boardTitle}」\n抽出的扭蛋內容：「${state.currentDrawnItem}」\n請延伸出 4 個高度相關且不同字詞的新選項。`;
 
     const payload = {
-        contents: [{ parts: [{ text: userQuery }] }],
+        contents: [{ role: 'user', parts: [{ text: userQuery }] }],
         tools: [{ google_search: {} }],
         systemInstruction: { parts: [{ text: systemPrompt }] },
         generationConfig: {
