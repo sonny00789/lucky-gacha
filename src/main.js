@@ -1,0 +1,1604 @@
+import './style.css';
+
+const PRESETS = {
+    lunch: ['日式厚切豬排丼', '濃郁豚骨拉麵', '泰式打拋豬飯', '炙燒鮭魚親子丼', '起司牛肉漢堡', '韓式泡菜豆腐鍋', '松露奶油燉飯', '鮮蝦紅油抄手'],
+    fortune: ['大吉：心想事成，好運連連', '吉：貴人相助，順心如意', '財運：意外小確幸降臨', '元氣：喝杯喜歡的飲料充電吧', '人緣：保持微笑，好事自然發生', '悠閒：今晚準時休息放鬆'],
+    prize: ['頭獎：雙人下午茶兌換券', '二獎：任選飲料免費升級大杯', '三獎：免做家事或免跑腿一次', '四獎：指定對象誇獎你 30 秒', '五獎：獲得神秘零食包', '特別獎：再免費多轉一顆！']
+};
+
+const CAPSULE_PALETTE = [
+    { name: 'coral',  hex: '#F43F5E', gradient: 'linear-gradient(180deg, #FB7185 0%, #E11D48 100%)' },
+    { name: 'sky',    hex: '#0EA5E9', gradient: 'linear-gradient(180deg, #38BDF8 0%, #0284C7 100%)' },
+    { name: 'amber',  hex: '#F59E0B', gradient: 'linear-gradient(180deg, #FBBF24 0%, #D97706 100%)' },
+    { name: 'mint',   hex: '#10B981', gradient: 'linear-gradient(180deg, #34D399 0%, #059669 100%)' },
+    { name: 'violet', hex: '#8B5CF6', gradient: 'linear-gradient(180deg, #A78BFA 0%, #7C3AED 100%)' },
+    { name: 'pink',   hex: '#EC4899', gradient: 'linear-gradient(180deg, #F472B6 0%, #DB2777 100%)' }
+];
+
+const SAMPLE_SUPER_CHATS = [
+    { author: '小籠包愛好者', amount: 'NT$ 150', message: '台主今天操作太神啦！請問晚上會加開嗎？幫我抽個好運氣！', tierColor: '#0EA5E9' },
+    { author: '珍珠半糖微冰', amount: 'NT$ 300', message: '支持台主買新麥克風！從去年追台到現在每天都很開心～', tierColor: '#F59E0B' },
+    { author: '夜貓子工程師', amount: 'NT$ 750', message: '加班配台主的直播最療癒了，祝大家今晚都歐氣滿滿！', tierColor: '#F43F5E' },
+    { author: '柴犬散步中', amount: 'NT$ 75', message: '第一次斗內 Super Chat！求台主念我的名字哈哈', tierColor: '#10B981' },
+    { author: '台北阿明', amount: 'NT$ 1,500', message: '感謝台主每週用心準備企劃，這筆請團隊喝下午茶！', tierColor: '#8B5CF6' },
+    { author: '草莓大福', amount: 'NT$ 300', message: '剛下班就趕上直播了！希望能抽中今天的限定互動扭蛋✨', tierColor: '#EC4899' }
+];
+
+const CHAMBER_POSITIONS = [
+    { left: 6,   bottom: 4,  rot: -18 },
+    { left: 60,  bottom: 2,  rot: 22 },
+    { left: 114, bottom: 5,  rot: -10 },
+    { left: 168, bottom: 3,  rot: 28 },
+    { left: 220, bottom: 4,  rot: -24 },
+    { left: 26,  bottom: 50, rot: 32 },
+    { left: 84,  bottom: 52, rot: -15 },
+    { left: 142, bottom: 49, rot: 12 },
+    { left: 198, bottom: 51, rot: -28 },
+    { left: 52,  bottom: 96, rot: 19 },
+    { left: 112, bottom: 98, rot: -8 },
+    { left: 170, bottom: 95, rot: 24 }
+];
+
+const state = {
+    appMode: 'normal',
+    allItems: [...PRESETS.lunch],
+    availablePool: [...PRESETS.lunch],
+    itemColors: {},
+    history: [],
+    historySort: 'newest',
+    removeAfterDraw: true,
+    soundEnabled: true,
+    machineStyle: 'classic',
+    theme: 'red',
+    marquee: { subTitle: 'LUCKY GACHA', mainTitle: '今日幸運扭蛋' },
+    ytConfig: {
+        videoUrlOrId: '',
+        apiKey: '',
+        currency: 'TWD',
+        minAmount: 0,
+        amountMode: 'flat',
+        maxBallsPerSc: 10,
+        foreignCurrencyMode: 'convert',
+        durationMinutes: 0,
+        allowDuplicateUser: true
+    },
+    ytLive: {
+        isConnected: false,
+        isInitialPoll: true,
+        isExpired: false,
+        endTime: null,
+        countdownTimer: null,
+        liveChatId: null,
+        nextPageToken: null,
+        pollTimer: null,
+        seenMessageIds: {}
+    },
+    ytPool: [],
+    ytHistory: [],
+    currentDrawnSuperChat: null,
+    activeMarqueeField: 'main',
+    isSpinning: false,
+    hasDroppedCapsule: false,
+    currentDrawnItem: null,
+    currentDrawnIndex: -1,
+    currentCapsuleColor: CAPSULE_PALETTE[0],
+    isCapsuleOpened: false,
+    crankAngle: 0,
+    isBulkEditing: false
+};
+
+window.__gachaState = state;
+
+// --- 前導 LOGO 影片控制（預設有聲，瀏覽器阻擋時自動靜音起播、點擊恢復聲音） ---
+let introDismissed = false;
+let introSafetyTimer = null;
+
+function dismissIntro() {
+    if (introDismissed) return;
+    introDismissed = true;
+    if (introSafetyTimer) {
+        clearTimeout(introSafetyTimer);
+        introSafetyTimer = null;
+    }
+    const overlay = document.getElementById('introOverlay');
+    const videoEl = document.getElementById('introVideo');
+    if (videoEl) {
+        try { videoEl.pause(); } catch {}
+    }
+    if (overlay) {
+        overlay.classList.remove('opacity-100');
+        overlay.classList.add('opacity-0', 'pointer-events-none');
+        setTimeout(() => {
+            overlay.classList.add('hidden');
+            maybeShowFirstTimeTutorial();
+        }, 500);
+    } else {
+        maybeShowFirstTimeTutorial();
+    }
+}
+
+function unmuteIntroIfNeeded() {
+    const videoEl = document.getElementById('introVideo');
+    if (videoEl && videoEl.muted) {
+        videoEl.muted = false;
+    }
+}
+
+function initIntroVideo() {
+    const videoEl = document.getElementById('introVideo');
+    if (!videoEl) {
+        maybeShowFirstTimeTutorial();
+        return;
+    }
+    videoEl.addEventListener('ended', dismissIntro);
+    videoEl.addEventListener('error', dismissIntro);
+    videoEl.muted = false;
+    videoEl.play().catch(() => {
+        videoEl.muted = true;
+        videoEl.play().catch(() => dismissIntro());
+    });
+    introSafetyTimer = setTimeout(dismissIntro, 12000);
+}
+
+function maybeShowFirstTimeTutorial() {
+    try {
+        if (!localStorage.getItem('gacha_tutorial_seen_v1')) {
+            setTimeout(() => openTutorialModal(0, false), 180);
+        }
+    } catch {}
+}
+
+// --- 公司介紹彈窗 ---
+function openCompanyModal() {
+    const m = document.getElementById('companyModal');
+    if (!m) return;
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+}
+
+function closeCompanyModal() {
+    const m = document.getElementById('companyModal');
+    if (!m) return;
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+}
+
+async function copyCompanyEmail() {
+    const email = 'contact@caeloradigital.com';
+    try {
+        await navigator.clipboard.writeText(email);
+    } catch {
+        const ta = document.createElement('textarea');
+        ta.value = email;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+    }
+    const btn = document.getElementById('copyCompanyEmailBtn');
+    if (btn) {
+        btn.textContent = '已複製';
+        setTimeout(() => { btn.textContent = '複製'; }, 1800);
+    }
+    showToast('已複製聯絡信箱 contact@caeloradigital.com');
+}
+
+function getActivePool() {
+    return state.appMode === 'ytSuperChat' ? state.ytPool : state.availablePool;
+}
+
+function getActiveHistory() {
+    return state.appMode === 'ytSuperChat' ? state.ytHistory : state.history;
+}
+
+function syncItemColors() {
+    state.allItems.forEach((item, idx) => {
+        if (typeof state.itemColors[item] !== 'number') state.itemColors[item] = idx % CAPSULE_PALETTE.length;
+    });
+    state.availablePool.forEach((item, idx) => {
+        if (typeof state.itemColors[item] !== 'number') state.itemColors[item] = idx % CAPSULE_PALETTE.length;
+    });
+    state.ytPool.forEach((entry, idx) => {
+        if (entry && entry.id && typeof state.itemColors[entry.id] !== 'number') state.itemColors[entry.id] = idx % CAPSULE_PALETTE.length;
+    });
+}
+
+function getCapsuleColorForItem(itemOrId, fallbackIdx = 0) {
+    if (itemOrId && typeof state.itemColors[itemOrId] === 'number') {
+        return CAPSULE_PALETTE[state.itemColors[itemOrId] % CAPSULE_PALETTE.length];
+    }
+    return CAPSULE_PALETTE[fallbackIdx % CAPSULE_PALETTE.length];
+}
+
+// --- Web Audio 音效系統（乾淨單次解鎖，不佔用 iOS/macOS 鎖屏媒體控制列） ---
+let audioCtx = null;
+let audioUnlocked = false;
+
+function unlockWebAudio() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!audioCtx) audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+        }
+        if (!audioUnlocked && audioCtx) {
+            const buf = audioCtx.createBuffer(1, 1, 22050);
+            const src = audioCtx.createBufferSource();
+            src.buffer = buf;
+            src.connect(audioCtx.destination);
+            src.start(0);
+            audioUnlocked = true;
+        }
+    } catch {}
+}
+
+['touchstart', 'pointerdown', 'click'].forEach((evtName) => {
+    document.addEventListener(evtName, () => {
+        if (state.soundEnabled) unlockWebAudio();
+    }, { passive: true });
+});
+
+function createNoiseBuffer(ctx, duration) {
+    const bufferSize = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+}
+
+function playTone(type) {
+    if (!state.soundEnabled) return;
+    try {
+        unlockWebAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        if (type === 'crank') {
+            for (let i = 0; i < 6; i++) {
+                const t = now + i * 0.095 + (i % 2 === 1 ? 0.008 : 0);
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = createNoiseBuffer(audioCtx, 0.026);
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass'; filter.frequency.setValueAtTime(2150 + (i % 2) * 180, t); filter.Q.setValueAtTime(3.4, t);
+                const nGain = audioCtx.createGain();
+                nGain.gain.setValueAtTime(0.001, t); nGain.gain.linearRampToValueAtTime(0.50, t + 0.0016); nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.024);
+                noise.connect(filter); filter.connect(nGain); nGain.connect(audioCtx.destination);
+                noise.start(t); noise.stop(t + 0.026);
+
+                const ping = audioCtx.createOscillator(), pGain = audioCtx.createGain();
+                ping.type = 'triangle'; ping.frequency.setValueAtTime(980 + (i % 2) * 95, t); ping.frequency.exponentialRampToValueAtTime(320, t + 0.022);
+                pGain.gain.setValueAtTime(0.30, t); pGain.gain.exponentialRampToValueAtTime(0.001, t + 0.024);
+                ping.connect(pGain); pGain.connect(audioCtx.destination); ping.start(t); ping.stop(t + 0.026);
+
+                const thud = audioCtx.createOscillator(), tGain = audioCtx.createGain();
+                thud.type = 'sine'; thud.frequency.setValueAtTime(220 + (i % 2) * 18, t); thud.frequency.exponentialRampToValueAtTime(78, t + 0.030);
+                tGain.gain.setValueAtTime(0.34, t); tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+                thud.connect(tGain); tGain.connect(audioCtx.destination); thud.start(t); thud.stop(t + 0.034);
+            }
+        } else if (type === 'drop') {
+            [
+                { delay: 0.00, centerFreq: 1320, bodyFreq: 165, vol: 0.61, dur: 0.044 },
+                { delay: 0.11, centerFreq: 1480, bodyFreq: 185, vol: 0.41, dur: 0.035 },
+                { delay: 0.19, centerFreq: 1620, bodyFreq: 205, vol: 0.22, dur: 0.028 }
+            ].forEach((imp) => {
+                const t = now + imp.delay;
+                const hitNoise = audioCtx.createBufferSource(); hitNoise.buffer = createNoiseBuffer(audioCtx, imp.dur);
+                const bpFilter = audioCtx.createBiquadFilter(); bpFilter.type = 'bandpass'; bpFilter.frequency.setValueAtTime(imp.centerFreq, t); bpFilter.Q.setValueAtTime(3.6, t);
+                const hitGain = audioCtx.createGain(); hitGain.gain.setValueAtTime(0.001, t); hitGain.gain.linearRampToValueAtTime(imp.vol, t + 0.0015); hitGain.gain.exponentialRampToValueAtTime(0.001, t + imp.dur);
+                hitNoise.connect(bpFilter); bpFilter.connect(hitGain); hitGain.connect(audioCtx.destination); hitNoise.start(t); hitNoise.stop(t + imp.dur + 0.005);
+
+                const bodyOsc = audioCtx.createOscillator(), bodyGain = audioCtx.createGain();
+                bodyOsc.type = 'triangle'; bodyOsc.frequency.setValueAtTime(imp.bodyFreq, t); bodyOsc.frequency.exponentialRampToValueAtTime(78, t + 0.026);
+                bodyGain.gain.setValueAtTime(imp.vol * 0.72, t); bodyGain.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
+                bodyOsc.connect(bodyGain); bodyGain.connect(audioCtx.destination); bodyOsc.start(t); bodyOsc.stop(t + 0.03);
+            });
+        } else if (type === 'pop') {
+            const snapNoise = audioCtx.createBufferSource(); snapNoise.buffer = createNoiseBuffer(audioCtx, 0.038);
+            const snapFilter = audioCtx.createBiquadFilter(); snapFilter.type = 'bandpass'; snapFilter.frequency.setValueAtTime(980, now); snapFilter.Q.setValueAtTime(1.8, now);
+            const snapGain = audioCtx.createGain(); snapGain.gain.setValueAtTime(0.001, now); snapGain.gain.linearRampToValueAtTime(0.265, now + 0.003); snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
+            snapNoise.connect(snapFilter); snapFilter.connect(snapGain); snapGain.connect(audioCtx.destination); snapNoise.start(now); snapNoise.stop(now + 0.04);
+
+            const masterFilter = audioCtx.createBiquadFilter(); masterFilter.type = 'lowpass'; masterFilter.frequency.setValueAtTime(1450, now); masterFilter.Q.setValueAtTime(0.7, now); masterFilter.connect(audioCtx.destination);
+            [
+                { freqs: [392.00], delay: 0.03, dur: 0.22, vol: 0.16 },
+                { freqs: [493.88], delay: 0.10, dur: 0.22, vol: 0.17 },
+                { freqs: [587.33], delay: 0.17, dur: 0.24, vol: 0.18 },
+                { freqs: [739.99, 880.00], delay: 0.25, dur: 0.52, vol: 0.142 }
+            ].forEach((step) => {
+                const startTime = now + step.delay;
+                step.freqs.forEach((freq, fIdx) => {
+                    const mainOsc = audioCtx.createOscillator(), mainGain = audioCtx.createGain();
+                    mainOsc.type = 'triangle'; mainOsc.frequency.setValueAtTime(freq, startTime);
+                    const noteVol = fIdx === 0 ? step.vol : step.vol * 0.72;
+                    mainGain.gain.setValueAtTime(0.001, startTime); mainGain.gain.linearRampToValueAtTime(noteVol, startTime + 0.014); mainGain.gain.exponentialRampToValueAtTime(0.001, startTime + step.dur);
+                    mainOsc.connect(mainGain); mainGain.connect(masterFilter); mainOsc.start(startTime); mainOsc.stop(startTime + step.dur + 0.02);
+                    if (fIdx === 0) {
+                        const subOsc = audioCtx.createOscillator(), subGain = audioCtx.createGain();
+                        subOsc.type = 'sine'; subOsc.frequency.setValueAtTime(freq * 0.5, startTime);
+                        subGain.gain.setValueAtTime(0.001, startTime); subGain.gain.linearRampToValueAtTime(noteVol * 0.45, startTime + 0.018); subGain.gain.exponentialRampToValueAtTime(0.001, startTime + step.dur * 0.9);
+                        subOsc.connect(subGain); subGain.connect(masterFilter); subOsc.start(startTime); subOsc.stop(startTime + step.dur + 0.02);
+                    }
+                });
+            });
+        }
+    } catch {}
+}
+
+// --- 狀態持久化（YT API Key 僅存 sessionStorage，不留存於 localStorage） ---
+function loadSavedState() {
+    try {
+        const saved = localStorage.getItem('gacha_lucky_tool_v4');
+        if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed.appMode === 'normal' || parsed.appMode === 'ytSuperChat') state.appMode = parsed.appMode;
+            if (Array.isArray(parsed.allItems) && parsed.allItems.length > 0) state.allItems = parsed.allItems;
+            if (Array.isArray(parsed.availablePool)) state.availablePool = parsed.availablePool;
+            if (parsed.itemColors && typeof parsed.itemColors === 'object') state.itemColors = parsed.itemColors;
+            if (Array.isArray(parsed.history)) state.history = parsed.history;
+            if (Array.isArray(parsed.ytPool)) state.ytPool = parsed.ytPool;
+            if (Array.isArray(parsed.ytHistory)) state.ytHistory = parsed.ytHistory;
+            if (parsed.ytConfig && typeof parsed.ytConfig === 'object') {
+                const isLegacyYtConfig = !parsed.ytConfig.currency;
+                const { apiKey: _ignoreStoredKey, ...safeYtConfig } = parsed.ytConfig;
+                state.ytConfig = { ...state.ytConfig, ...safeYtConfig };
+                if (isLegacyYtConfig) state.ytConfig.allowDuplicateUser = true;
+            }
+            if (typeof parsed.removeAfterDraw === 'boolean') state.removeAfterDraw = parsed.removeAfterDraw;
+            if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
+            if (parsed.machineStyle === 'classic' || parsed.machineStyle === 'retro') state.machineStyle = parsed.machineStyle;
+            if (parsed.theme) state.theme = parsed.theme;
+            if (parsed.marquee) state.marquee = { ...state.marquee, ...parsed.marquee };
+        }
+        const sessionKey = sessionStorage.getItem('gacha_yt_api_key_session');
+        if (sessionKey) state.ytConfig.apiKey = sessionKey;
+    } catch {}
+    syncItemColors();
+}
+
+function saveStateToStorage() {
+    try {
+        const { apiKey, ...safeYtConfig } = state.ytConfig;
+        localStorage.setItem('gacha_lucky_tool_v4', JSON.stringify({
+            appMode: state.appMode,
+            allItems: state.allItems,
+            availablePool: state.availablePool,
+            itemColors: state.itemColors,
+            history: state.history,
+            ytPool: state.ytPool,
+            ytHistory: state.ytHistory,
+            ytConfig: safeYtConfig,
+            removeAfterDraw: state.removeAfterDraw,
+            soundEnabled: state.soundEnabled,
+            machineStyle: state.machineStyle,
+            theme: state.theme,
+            marquee: state.marquee
+        }));
+        if (apiKey) sessionStorage.setItem('gacha_yt_api_key_session', apiKey);
+        else sessionStorage.removeItem('gacha_yt_api_key_session');
+    } catch {}
+}
+
+function renderChamberCapsules(animateMix = false) {
+    const chamber = document.getElementById('capsuleChamber');
+    if (!chamber) return;
+    chamber.innerHTML = '';
+
+    syncItemColors();
+    let activePool = getActivePool();
+
+    if (state.hasDroppedCapsule && !state.isCapsuleOpened) {
+        const isYt = state.appMode === 'ytSuperChat';
+        if (isYt || state.removeAfterDraw) {
+            const drawnKey = isYt ? state.currentDrawnSuperChat?.id : state.currentDrawnItem;
+            if (drawnKey) {
+                const copyPool = [...activePool];
+                const removeIdx = isYt
+                    ? copyPool.findIndex((item) => item.id === drawnKey)
+                    : copyPool.indexOf(drawnKey);
+                if (removeIdx !== -1) {
+                    copyPool.splice(removeIdx, 1);
+                    activePool = copyPool;
+                }
+            }
+        }
+    }
+
+    const displayCount = Math.min(activePool.length, CHAMBER_POSITIONS.length);
+    for (let i = 0; i < displayCount; i++) {
+        const pos = CHAMBER_POSITIONS[i];
+        const entry = activePool[i];
+        const colorKey = typeof entry === 'object' ? entry.id : entry;
+        const color = getCapsuleColorForItem(colorKey, i);
+        const ball = document.createElement('div');
+        ball.className = `gacha-ball-3d absolute w-[58px] h-[58px] ${animateMix ? 'animate-capsule-mix' : ''}`;
+        ball.style.left = `${pos.left}px`;
+        ball.style.bottom = `${pos.bottom}px`;
+        ball.style.background = color.gradient;
+        ball.style.setProperty('--rot', `${pos.rot}deg`);
+        ball.style.setProperty('--dx', `${(i % 2 === 0 ? 1 : -1) * 14}px`);
+        ball.style.transform = `rotate(${pos.rot}deg)`;
+        chamber.appendChild(ball);
+    }
+}
+
+function renderMarqueeBoard() {
+    const subText = state.marquee.subTitle || 'LUCKY GACHA';
+    const mainText = state.marquee.mainTitle || '今日幸運扭蛋';
+    ['marqueeSubTitle', 'modalMarqueeSubPreview'].forEach((id) => { const el = document.getElementById(id); if (el) el.textContent = subText; });
+    ['marqueeMainTitle', 'modalMarqueeMainPreview'].forEach((id) => { const el = document.getElementById(id); if (el) el.textContent = mainText; });
+}
+
+function renderDesktopPoolTags() {
+    const container = document.getElementById('desktopPreviewTags');
+    if (!container) return;
+    if (state.appMode === 'ytSuperChat') {
+        if (state.ytPool.length === 0) {
+            container.innerHTML = `<span class="text-xs font-bold text-slate-400">尚無 Super Chat 名單，可點擊「+ 模擬 SC」或「串接直播」匯入</span>`;
+            return;
+        }
+        container.innerHTML = state.ytPool.map((sc) => `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF4EA] border border-[#132A46] text-xs font-black text-[#132A46]">
+                <span class="truncate max-w-[115px]">${escapeHtml(sc.author)}</span>
+                <span class="px-1.5 py-0.5 rounded bg-[#FDE68A] border border-[#132A46]/40 text-[10px] font-black text-[#132A46]">${escapeHtml(sc.amount)}</span>
+            </span>
+        `).join('');
+        return;
+    }
+    if (state.availablePool.length === 0) {
+        container.innerHTML = `<span class="text-xs font-bold text-slate-400">蛋艙已空，請點擊右上角編輯或補滿</span>`;
+        return;
+    }
+    syncItemColors();
+    container.innerHTML = state.availablePool.map((item) => `
+        <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#FAF4EA] border border-[#132A46] text-xs font-bold text-[#132A46]">
+            <span class="truncate max-w-[160px]">${escapeHtml(item)}</span>
+        </span>
+    `).join('');
+}
+
+function renderRecentHistory() {
+    const listEl = document.getElementById('recentHistoryList');
+    const labelEl = document.getElementById('recentCountLabel');
+    if (!listEl || !labelEl) return;
+    const activeHistory = getActiveHistory();
+    if (activeHistory.length === 0) {
+        labelEl.textContent = '尚無紀錄';
+        listEl.innerHTML = `<span class="text-xs font-bold text-slate-400">轉出扭蛋後會顯示在這裡</span>`;
+        return;
+    }
+    labelEl.textContent = `共 ${activeHistory.length} 顆`;
+    if (state.appMode === 'ytSuperChat') {
+        listEl.innerHTML = activeHistory.slice(0, 6).map((h, i) => `
+            <span class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${i === 0 ? 'bg-[#FDE68A] border-[#132A46]' : 'bg-[#F8FAFC] border-slate-300'} border text-xs font-black text-[#132A46]">
+                <span class="text-[10px] text-slate-500">${escapeHtml(h.time)}</span>
+                <span class="truncate max-w-[100px]">${escapeHtml(h.author)}</span>
+                <span class="text-[10px] text-[#0284C7]">${escapeHtml(h.amount)}</span>
+            </span>
+        `).join('');
+    } else {
+        listEl.innerHTML = activeHistory.slice(0, 6).map((h, i) => `
+            <span class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${i === 0 ? 'bg-[#FDE68A] border-[#132A46]' : 'bg-[#F8FAFC] border-slate-300'} border text-xs font-black text-[#132A46]">
+                <span class="text-[10px] text-slate-500">${escapeHtml(h.time)}</span>
+                <span class="truncate max-w-[120px]">${escapeHtml(h.text)}</span>
+            </span>
+        `).join('');
+    }
+}
+
+function setTheme(themeKey, notify = false) {
+    state.theme = themeKey;
+    applyMachineAppearance();
+    saveStateToStorage();
+    if (notify) {
+        const names = { red: '經典朱紅', limeGreen: '抹茶灰綠', yellowBlue: '芥末黃藍' };
+        showToast(`已切換為「${names[themeKey] || themeKey}」配色`);
+    }
+}
+
+function setMachineStyle(styleKey) {
+    state.machineStyle = styleKey === 'retro' ? 'retro' : 'classic';
+    applyMachineAppearance();
+    saveStateToStorage();
+    showToast(state.machineStyle === 'retro' ? '已切換為「復古」機型' : '已切換為「經典」機型');
+}
+
+function applyMachineAppearance() {
+    const isRetro = state.machineStyle === 'retro';
+    const theme = state.theme || 'red';
+    const classicBtn = document.getElementById('style-classic-btn');
+    const retroBtn = document.getElementById('style-retro-btn');
+    if (classicBtn && retroBtn) {
+        classicBtn.className = !isRetro ? 'px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black transition-all bg-[#FDE68A] text-[#132A46] shadow-xs whitespace-nowrap cursor-pointer' : 'px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black transition-all text-white/80 hover:text-white whitespace-nowrap cursor-pointer';
+        retroBtn.className = isRetro ? 'px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black transition-all bg-[#FDE68A] text-[#132A46] shadow-xs whitespace-nowrap cursor-pointer' : 'px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black transition-all text-white/80 hover:text-white whitespace-nowrap cursor-pointer';
+    }
+    document.querySelectorAll('.theme-btn').forEach((btn) => { btn.classList.remove('ring-2', 'ring-white', 'opacity-100'); btn.classList.add('opacity-75'); });
+    const activeThemeBtn = document.getElementById(`theme-${theme}`);
+    if (activeThemeBtn) { activeThemeBtn.classList.add('ring-2', 'ring-white', 'opacity-100'); activeThemeBtn.classList.remove('opacity-75'); }
+
+    const topCap = document.getElementById('machineTopCap');
+    const bottomBase = document.getElementById('machineBottomBase');
+    const upperShell = document.getElementById('machineUpperShell');
+    const lowerBody = document.getElementById('machineLowerBody');
+    const waistBand = document.getElementById('machineWaistBand');
+    const dialRing = document.querySelector('.dial-ring');
+
+    const palettes = {
+        red: { cap: 'linear-gradient(180deg, #FF5E5E 0%, #EF4444 55%, #DC2626 100%)', base: 'linear-gradient(180deg, #EF4444 0%, #B91C1C 100%)', body: 'linear-gradient(180deg, #EF4444 0%, #DC2626 65%, #B91C1C 100%)', dial: 'conic-gradient(from 20deg, #0284C7 0deg 40deg, #0EA5E9 40deg 230deg, #38BDF8 230deg 310deg, #0284C7 310deg 360deg)' },
+        limeGreen: { cap: 'linear-gradient(180deg, #E2E8F0 0%, #CBD5E1 60%, #94A3B8 100%)', base: 'linear-gradient(180deg, #CBD5E1 0%, #94A3B8 100%)', body: 'linear-gradient(180deg, #A3D66C 0%, #78AD42 65%, #669934 100%)', dial: 'conic-gradient(from 20deg, #1D4ED8 0deg 40deg, #2563EB 40deg 230deg, #60A5FA 230deg 310deg, #1D4ED8 310deg 360deg)' },
+        yellowBlue: { cap: 'linear-gradient(180deg, #4DC8E8 0%, #29B6D8 55%, #0E99BD 100%)', base: 'linear-gradient(180deg, #29B6D8 0%, #0E99BD 100%)', upper: 'linear-gradient(180deg, #F8DF83 0%, #F3CA52 65%, #E5B632 100%)', body: 'linear-gradient(180deg, #F8DF83 0%, #F3CA52 65%, #E5B632 100%)', dial: 'conic-gradient(from 20deg, #0E99BD 0deg 40deg, #29B6D8 40deg 230deg, #67D4EF 230deg 310deg, #0E99BD 310deg 360deg)' }
+    };
+    const p = palettes[theme] || palettes.red;
+    if (topCap) topCap.style.background = p.cap;
+    if (bottomBase) bottomBase.style.background = p.base;
+    if (dialRing) dialRing.style.background = p.dial;
+
+    const toggleEl = (id, show) => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !show); };
+    toggleEl('classicCapHighlight', !isRetro); toggleEl('retroTopLock', isRetro);
+    toggleEl('classicScrewL', !isRetro); toggleEl('classicScrewR', !isRetro);
+    toggleEl('retroPillarL', isRetro); toggleEl('retroPillarR', isRetro);
+    toggleEl('retroCenterRod', isRetro); toggleEl('retroBodyPillarL', isRetro); toggleEl('retroBodyPillarR', isRetro);
+    toggleEl('classicChuteFlap', !isRetro); toggleEl('retroChuteFlap', isRetro);
+
+    const classicFlap = document.getElementById('classicChuteFlap');
+    if (classicFlap) {
+        classicFlap.style.transform = state.hasDroppedCapsule ? 'perspective(220px) rotateX(68deg) scaleY(0.42)' : 'perspective(220px) rotateX(0deg) scaleY(1)';
+        classicFlap.style.opacity = state.hasDroppedCapsule ? '0.32' : '1';
+    }
+    const retroFlap = document.getElementById('retroChuteFlap');
+    if (retroFlap) {
+        retroFlap.style.transform = state.hasDroppedCapsule ? 'scaleY(0.18)' : 'scaleY(1)';
+        retroFlap.style.opacity = state.hasDroppedCapsule ? '0.2' : '1';
+    }
+
+    if (isRetro) {
+        if (topCap) topCap.className = 'toy-3d-cap h-7 mx-1.5 rounded-t-2xl shadow-[inset_0_3px_4px_rgba(255,255,255,0.55),0_4px_8px_rgba(0,0,0,0.08)] relative flex items-center justify-center';
+        if (upperShell) { upperShell.className = 'toy-3d-shell mx-2.5 p-3 border-b border-slate-300/80 relative transition-all'; upperShell.style.background = theme === 'yellowBlue' ? p.upper : ''; }
+        if (waistBand) { waistBand.className = 'h-3 mx-2.5 shadow-inner flex items-center justify-between px-4 transition-all'; waistBand.style.background = p.cap; }
+        if (lowerBody) { lowerBody.className = 'toy-3d-body mx-2.5 p-4 relative transition-all'; lowerBody.style.background = p.body; }
+        if (bottomBase) bottomBase.className = 'toy-3d-cap h-4 mx-1.5 rounded-b-2xl shadow-[0_18px_32px_-4px_rgba(15,23,42,0.34),inset_0_1px_1px_rgba(255,255,255,0.35)]';
+    } else {
+        if (topCap) topCap.className = 'toy-3d-cap h-7 mx-3 rounded-t-3xl shadow-[inset_0_3px_4px_rgba(255,255,255,0.55),0_4px_8px_rgba(0,0,0,0.08)] relative flex items-center justify-center';
+        if (upperShell) { upperShell.className = 'toy-3d-shell bg-white p-3 rounded-t-2xl border-b border-slate-200/80 relative transition-all'; upperShell.style.background = theme === 'yellowBlue' ? p.upper : ''; }
+        if (waistBand) { waistBand.className = 'h-2 mx-3.5 bg-gradient-to-b from-slate-300/90 via-slate-200/80 to-slate-100 shadow-inner flex items-center justify-between px-4 transition-all'; waistBand.style.background = ''; }
+        if (lowerBody) { lowerBody.className = 'toy-3d-body p-4 rounded-b-3xl relative transition-all'; lowerBody.style.background = (theme === 'limeGreen' || theme === 'yellowBlue') ? p.body : ''; }
+        if (bottomBase) bottomBase.className = 'toy-3d-cap h-4 mx-3 rounded-b-2xl shadow-[0_18px_32px_-4px_rgba(15,23,42,0.34),inset_0_1px_1px_rgba(255,255,255,0.35)]';
+    }
+}
+
+function updateUIControls() {
+    const isYt = state.appMode === 'ytSuperChat';
+    const activePool = getActivePool();
+    const plateDot = document.getElementById('machineModePlateDot');
+    const plateText = document.getElementById('machineModePlateText');
+    const plateBtn = document.getElementById('machineModePlateBtn');
+    if (plateDot && plateText) {
+        if (isYt) {
+            plateDot.className = `w-1.5 h-1.5 rounded-full bg-[#F43F5E] transition-colors ${state.ytLive.isConnected ? 'animate-pulse' : ''}`;
+            plateText.textContent = 'YT 直播';
+            plateText.className = 'text-xs font-black tracking-wider text-[#DC2626]';
+            if (plateBtn) plateBtn.title = '目前：YT 直播模式（點擊切回自訂模式）';
+        } else {
+            plateDot.className = 'w-1.5 h-1.5 rounded-full bg-[#E2B87E] transition-colors';
+            plateText.textContent = '自訂模式';
+            plateText.className = 'text-xs font-black tracking-wider text-[#132A46]';
+            if (plateBtn) plateBtn.title = '目前：自訂模式（點擊切換為 YT 直播）';
+        }
+    }
+
+    const normalRow = document.getElementById('normalModeControlRow');
+    const ytRow = document.getElementById('ytModeControlRow');
+    if (normalRow) normalRow.classList.toggle('hidden', isYt);
+    if (ytRow) ytRow.classList.toggle('hidden', !isYt);
+
+    const poolHeaderTitle = document.getElementById('poolHeaderTitle');
+    const poolEditBtn = document.getElementById('poolEditBtn');
+    if (poolHeaderTitle) poolHeaderTitle.textContent = isYt ? 'Super Chat 待抽名單' : '蛋艙內容';
+    if (poolEditBtn) { poolEditBtn.textContent = isYt ? '管理' : '編輯'; poolEditBtn.onclick = isYt ? openYtPoolModal : openSettingsModal; }
+
+    document.querySelectorAll('.pool-count-badge').forEach((el) => {
+        el.textContent = isYt ? `${activePool.length} 筆` : `${state.availablePool.length} / ${state.allItems.length} 顆`;
+    });
+
+    const ytDot = document.getElementById('ytLiveStatusDot');
+    const ytText = document.getElementById('ytLiveStatusText');
+    if (ytDot && ytText) {
+        if (state.ytLive.isExpired) {
+            ytDot.className = 'w-2 h-2 rounded-full bg-[#F59E0B]';
+            ytText.textContent = `限時已截止・剩餘 ${state.ytPool.length} 筆可抽`;
+        } else if (state.ytLive.isConnected) {
+            ytDot.className = 'w-2 h-2 rounded-full bg-[#10B981] animate-pulse';
+            ytText.textContent = `YT 直播聊天室連線中・已累積 ${state.ytPool.length} 筆 SC`;
+        } else {
+            ytDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+            ytText.textContent = `YT 直播待機中・目前 ${state.ytPool.length} 筆 SC`;
+        }
+    }
+    updateYtCountdownDisplay();
+
+    const modeText = document.getElementById('modeBadgeText');
+    const refillBtn = document.getElementById('quickAutoRefillBtn');
+    const refillPill = document.getElementById('quickRefillPill');
+    const refillDot = document.getElementById('quickRefillDot');
+    const refillIcon = document.getElementById('quickRefillInfinityIcon');
+    const isUnlimited = !state.removeAfterDraw;
+    if (modeText) modeText.textContent = isUnlimited ? '無限填裝・轉出自動放回' : '一般模式・轉出不放回';
+    if (refillBtn) refillBtn.setAttribute('aria-pressed', String(isUnlimited));
+    if (refillPill) refillPill.className = `w-7 h-4 rounded-full p-0.5 flex items-center transition-colors ${isUnlimited ? 'bg-[#0284C7]' : 'bg-slate-300'}`;
+    if (refillDot) refillDot.className = `w-3 h-3 rounded-full bg-white shadow-xs transition-transform ${isUnlimited ? 'translate-x-3' : 'translate-x-0'}`;
+    if (refillIcon) refillIcon.setAttribute('class', `w-3.5 h-3.5 transition-colors ${isUnlimited ? 'text-[#0284C7]' : 'text-slate-400'}`);
+
+    const crankLabel = document.getElementById('crankLabelTag');
+    if (crankLabel) crankLabel.textContent = state.hasDroppedCapsule ? '請先取蛋' : '轉動把手';
+
+    renderDesktopPoolTags();
+    renderRecentHistory();
+}
+
+function resetYtModeData() {
+    if (state.ytLive.isConnected || state.ytLive.countdownTimer) stopYtLivePolling();
+    state.ytPool = []; state.ytHistory = []; state.currentDrawnSuperChat = null;
+    state.ytLive.isExpired = false; state.ytLive.endTime = null;
+    state.ytConfig = {
+        videoUrlOrId: '', apiKey: '', currency: 'TWD', minAmount: 0,
+        amountMode: 'flat', maxBallsPerSc: 10, foreignCurrencyMode: 'convert',
+        durationMinutes: 0, allowDuplicateUser: true
+    };
+}
+
+function toggleAppMode() { setAppMode(state.appMode === 'ytSuperChat' ? 'normal' : 'ytSuperChat'); }
+
+function setAppMode(mode) {
+    if (state.isSpinning) return;
+    if (state.hasDroppedCapsule) { showToast('請先開啟取物口中的扭蛋再切換模式'); return; }
+    const nextMode = mode === 'ytSuperChat' ? 'ytSuperChat' : 'normal';
+    if (nextMode === state.appMode) return;
+    if (nextMode === 'ytSuperChat') {
+        state.appMode = nextMode;
+        saveStateToStorage(); renderChamberCapsules(false); updateUIControls();
+        showToast('已切換為「YT 直播」模式（已保留自訂資料）');
+        setTimeout(() => openYtConfigModal(), 160);
+        return;
+    }
+    openConfirmModal({
+        title: '切換至自訂模式',
+        message: '切換後將中斷直播連線，並清空目前「YT 直播」的 Super Chat 名單、紀錄與設定，確定要切換嗎？',
+        confirmText: '確定切換',
+        onConfirm: () => {
+            resetYtModeData();
+            state.appMode = nextMode;
+            saveStateToStorage(); renderChamberCapsules(false); updateUIControls();
+            showToast('已切換為「自訂模式」');
+        }
+    });
+}
+
+function toggleSound() {
+    state.soundEnabled = !state.soundEnabled;
+    if (state.soundEnabled) unlockWebAudio();
+    document.querySelectorAll('.sound-toggle-btn').forEach((btn) => {
+        btn.querySelector('.sound-on-icon').classList.toggle('hidden', !state.soundEnabled);
+        btn.querySelector('.sound-off-icon').classList.toggle('hidden', state.soundEnabled);
+    });
+    showToast(state.soundEnabled ? '音效已開啟' : '已靜音');
+    saveStateToStorage();
+}
+
+function handleMainAction() { if (state.hasDroppedCapsule) openDroppedCapsule(); else spinGachapon(); }
+
+function spinGachapon() {
+    if (state.isSpinning) return;
+    if (state.hasDroppedCapsule) { openDroppedCapsule(); return; }
+    const activePool = getActivePool();
+    if (activePool.length === 0) {
+        if (state.appMode === 'ytSuperChat') { showToast('目前尚無 Super Chat 名單，請先串接直播或點擊「+ 模擬 SC」'); openYtConfigModal(); }
+        else { showToast('蛋艙已空，請先填裝扭蛋'); openSettingsModal(); }
+        return;
+    }
+
+    state.isSpinning = true;
+    updateUIControls();
+    playTone('crank');
+
+    const crankLabel = document.getElementById('crankLabelTag');
+    const chuteSlot = document.getElementById('chuteSlot');
+    if (crankLabel) crankLabel.textContent = '轉動中...';
+
+    const crankHandle = document.getElementById('crankHandle');
+    if (crankHandle) { crankHandle.classList.remove('animate-crank-spin'); void crankHandle.offsetWidth; crankHandle.classList.add('animate-crank-spin'); }
+
+    const machine = document.getElementById('gachaMachine');
+    machine.classList.remove('animate-machine-shake'); void machine.offsetWidth; machine.classList.add('animate-machine-shake');
+    renderChamberCapsules(true);
+
+    setTimeout(() => {
+        syncItemColors();
+        const randomIndex = Math.floor(Math.random() * activePool.length);
+        if (state.appMode === 'ytSuperChat') {
+            const selectedSc = state.ytPool[randomIndex];
+            state.currentDrawnSuperChat = selectedSc;
+            state.currentDrawnItem = selectedSc.author;
+            state.currentDrawnIndex = randomIndex;
+            state.currentCapsuleColor = getCapsuleColorForItem(selectedSc.id, randomIndex);
+        } else {
+            const selectedItem = state.availablePool[randomIndex];
+            state.currentDrawnSuperChat = null;
+            state.currentDrawnItem = selectedItem;
+            state.currentDrawnIndex = randomIndex;
+            state.currentCapsuleColor = getCapsuleColorForItem(selectedItem, randomIndex);
+        }
+
+        state.isSpinning = false;
+        state.hasDroppedCapsule = true;
+        state.isCapsuleOpened = false;
+
+        saveStateToStorage();
+        renderChamberCapsules(false);
+
+        const randomEndRot = Math.round((Math.random() - 0.5) * 96);
+        const randomStartRot = randomEndRot + (Math.random() > 0.5 ? 75 : -75);
+        const randomOffsetX = Math.round((Math.random() - 0.5) * 8);
+        const droppedEl = document.getElementById('droppedCapsule');
+        document.getElementById('chuteEmptyHint').classList.add('hidden');
+        droppedEl.style.background = state.currentCapsuleColor.gradient;
+        droppedEl.style.setProperty('--drop-end-rot', `${randomEndRot}deg`);
+        droppedEl.style.setProperty('--drop-start-rot', `${randomStartRot}deg`);
+        droppedEl.style.setProperty('--drop-x', `${randomOffsetX}px`);
+        droppedEl.classList.remove('hidden', 'animate-drop-chute'); void droppedEl.offsetWidth; droppedEl.classList.add('animate-drop-chute');
+
+        if (chuteSlot) { chuteSlot.classList.remove('animate-chute-impact'); void chuteSlot.offsetWidth; setTimeout(() => chuteSlot.classList.add('animate-chute-impact'), 310); }
+        playTone('drop');
+        applyMachineAppearance();
+        updateUIControls();
+        showToast('扭蛋已掉入取物口');
+    }, 680);
+}
+
+function openDroppedCapsule() {
+    if (!state.hasDroppedCapsule || !state.currentDrawnItem) { showToast('請先轉動把手轉出扭蛋'); return; }
+    state.isCapsuleOpened = false;
+    const modal = document.getElementById('revealModal');
+    const stage = document.getElementById('capsuleStage');
+    const capsuleObj = document.getElementById('interactiveCapsule');
+    const topHalf = document.getElementById('capsuleTopHalf');
+    const bottomHalf = document.getElementById('capsuleBottomHalf');
+    const tapHint = document.getElementById('tapToOpenHint');
+    const paperCard = document.getElementById('fortunePaperCard');
+    const actionsBox = document.getElementById('revealActions');
+
+    bottomHalf.style.background = state.currentCapsuleColor.gradient;
+    topHalf.style.transform = 'translateY(0) translateX(0) rotate(0deg)'; topHalf.style.opacity = '1';
+    bottomHalf.style.transform = 'translateY(0) translateX(0) rotate(0deg)'; bottomHalf.style.opacity = '1';
+    if (stage) stage.classList.add('cursor-pointer');
+    capsuleObj.classList.remove('pointer-events-none'); capsuleObj.classList.add('animate-float-capsule');
+    tapHint.classList.remove('hidden');
+    paperCard.classList.remove('scale-100', 'opacity-100'); paperCard.classList.add('scale-50', 'opacity-0', 'pointer-events-none');
+    actionsBox.classList.add('hidden'); actionsBox.classList.remove('flex');
+    document.getElementById('revealStatusBadge').textContent = '獲得一顆扭蛋';
+
+    const isYtSc = Boolean(state.currentDrawnSuperChat);
+    const paperBadge = document.getElementById('paperCategoryBadge');
+    const amountBadge = document.getElementById('drawnAmountSubBadge');
+    if (isYtSc) {
+        if (paperBadge) paperBadge.textContent = state.currentDrawnSuperChat.isSticker ? '超級貼圖贊助得主' : 'Super Chat 贊助得主';
+        document.getElementById('drawnResultText').textContent = state.currentDrawnSuperChat.author;
+        if (amountBadge) {
+            amountBadge.querySelector('span').textContent = `${state.currentDrawnSuperChat.amount}・${state.currentDrawnSuperChat.isSticker ? '超級貼圖' : 'Super Chat'}`;
+            amountBadge.classList.remove('hidden');
+        }
+    } else {
+        if (paperBadge) paperBadge.textContent = '扭蛋內容';
+        document.getElementById('drawnResultText').textContent = state.currentDrawnItem;
+        if (amountBadge) amountBadge.classList.add('hidden');
+    }
+    document.getElementById('drawnTimestamp').textContent = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    document.getElementById('extendedContentPanel').classList.add('hidden');
+    document.getElementById('extendedContentList').innerHTML = '';
+    document.getElementById('extendContentBtn').disabled = false;
+    document.getElementById('extendBtnText').textContent = isYtSc ? '截圖留存' : 'Google AI 延伸';
+    document.getElementById('extendBtnIcon').innerHTML = isYtSc
+        ? '<path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.65 0-3 1.35-3 3s1.35 3 3 3 3-1.35 3-3-1.35-3-3-3z"/>'
+        : '<path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2L12 1Z"/>';
+
+    modal.classList.remove('hidden'); modal.classList.add('flex');
+}
+
+function spawnConfettiBurst() {
+    const stage = document.getElementById('capsuleStage');
+    if (!stage) return;
+    stage.querySelectorAll('.confetti-piece').forEach((el) => el.remove());
+    const colors = ['#0EA5E9', '#F59E0B', '#F43F5E', '#10B981', '#8B5CF6', '#38BDF8', '#FBBF24'];
+    for (let i = 0; i < 28; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        const angle = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.35;
+        const dist = 65 + Math.random() * 85;
+        const color = colors[i % colors.length];
+        piece.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
+        piece.style.setProperty('--ty', `${Math.sin(angle) * dist - 12}px`);
+        piece.style.setProperty('--rot', `${(Math.random() - 0.5) * 540}deg`);
+        piece.style.animationDelay = `${Math.random() * 0.08}s`;
+        if (i % 3 === 0) piece.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="${color}"><path d="M12 0L14.8 9.2L24 12L14.8 14.8L12 23L9.2 14.8L0 12L9.2 9.2L12 0Z"/></svg>`;
+        else if (i % 3 === 1) { piece.style.width = '9px'; piece.style.height = '5px'; piece.style.borderRadius = '2px'; piece.style.backgroundColor = color; }
+        else { piece.style.width = '7px'; piece.style.height = '7px'; piece.style.borderRadius = '9999px'; piece.style.backgroundColor = color; }
+        stage.appendChild(piece);
+    }
+}
+
+function crackOpenCapsule() {
+    if (state.isCapsuleOpened) return;
+    state.isCapsuleOpened = true;
+    if (state.currentDrawnItem) {
+        const nowStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+        if (state.currentDrawnSuperChat) {
+            const scIdx = state.ytPool.findIndex((item) => item.id === state.currentDrawnSuperChat.id);
+            if (scIdx !== -1) state.ytPool.splice(scIdx, 1);
+            state.ytHistory.unshift({
+                id: state.currentDrawnSuperChat.id,
+                author: state.currentDrawnSuperChat.author,
+                amount: state.currentDrawnSuperChat.amount,
+                message: state.currentDrawnSuperChat.message,
+                time: nowStr
+            });
+            if (state.ytHistory.length > 50) state.ytHistory.pop();
+        } else {
+            if (state.removeAfterDraw) {
+                let poolIdx = state.currentDrawnIndex;
+                if (poolIdx < 0 || state.availablePool[poolIdx] !== state.currentDrawnItem) poolIdx = state.availablePool.indexOf(state.currentDrawnItem);
+                if (poolIdx !== -1) state.availablePool.splice(poolIdx, 1);
+            }
+            state.history.unshift({ text: state.currentDrawnItem, time: nowStr });
+            if (state.history.length > 50) state.history.pop();
+        }
+        state.currentDrawnIndex = -1;
+        saveStateToStorage();
+        renderChamberCapsules(false);
+        updateUIControls();
+    }
+
+    playTone('pop');
+    spawnConfettiBurst();
+    const stage = document.getElementById('capsuleStage');
+    const capsuleObj = document.getElementById('interactiveCapsule');
+    const topHalf = document.getElementById('capsuleTopHalf');
+    const bottomHalf = document.getElementById('capsuleBottomHalf');
+    if (stage) stage.classList.remove('cursor-pointer');
+    capsuleObj.classList.remove('animate-float-capsule'); capsuleObj.classList.add('pointer-events-none');
+    document.getElementById('tapToOpenHint').classList.add('hidden');
+    document.getElementById('revealStatusBadge').textContent = '已開啟扭蛋';
+    topHalf.style.transform = 'translateY(-78px) translateX(-18px) rotate(-26deg)'; topHalf.style.opacity = '0';
+    bottomHalf.style.transform = 'translateY(78px) translateX(18px) rotate(22deg)'; bottomHalf.style.opacity = '0';
+
+    setTimeout(() => {
+        const paperCard = document.getElementById('fortunePaperCard');
+        const actionsBox = document.getElementById('revealActions');
+        paperCard.classList.remove('scale-50', 'opacity-0', 'pointer-events-none'); paperCard.classList.add('scale-100', 'opacity-100');
+        actionsBox.classList.remove('hidden'); actionsBox.classList.add('flex');
+        if (state.currentDrawnSuperChat) toggleSuperChatMessagePanel();
+    }, 160);
+}
+
+function closeRevealModal() {
+    const modal = document.getElementById('revealModal');
+    modal.classList.add('hidden'); modal.classList.remove('flex');
+    state.hasDroppedCapsule = false; state.currentDrawnItem = null; state.currentDrawnSuperChat = null;
+    document.getElementById('droppedCapsule').classList.add('hidden');
+    document.getElementById('chuteEmptyHint').classList.remove('hidden');
+    const stage = document.getElementById('capsuleStage');
+    if (stage) stage.querySelectorAll('.confetti-piece').forEach((el) => el.remove());
+    applyMachineAppearance(); updateUIControls();
+}
+
+function handleRevealSecondaryAction() {
+    if (state.currentDrawnSuperChat) captureSuperChatScreenshot();
+    else openGoogleAiModeExtend();
+}
+
+// --- 使用 Google AI 模式（免費免金鑰，直接帶入主題與抽中項目搜尋延伸靈感） ---
+function openGoogleAiModeExtend() {
+    if (!state.currentDrawnItem) return;
+    const boardTitle = (state.marquee.mainTitle || '幸運扭蛋').trim();
+    const drawn = String(state.currentDrawnItem).trim();
+    const prompt = `在「${boardTitle}」主題下，我剛抽中了「${drawn}」。請參考近期台灣話題與討論，幫我延伸推薦 4 個同情境但不同字詞的新點子，並各自附上一句簡短理由。`;
+    const googleAiUrl = `https://www.google.com/search?udm=50&q=${encodeURIComponent(prompt)}`;
+    window.open(googleAiUrl, '_blank', 'noopener,noreferrer');
+    showToast('已開啟 Google AI 模式延伸靈感！');
+}
+
+function toggleSuperChatMessagePanel() {
+    const sc = state.currentDrawnSuperChat; if (!sc) return;
+    document.getElementById('extendedPanelHeader').classList.remove('hidden');
+    document.getElementById('extendedPanelTitle').innerHTML = `<span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span><span>${escapeHtml(sc.author)} 的${sc.isSticker ? '超級貼圖' : ' Super Chat 留言'}</span>`;
+    document.getElementById('extendedPanelHint').textContent = sc.amount;
+    const msgText = (sc.message && sc.message.trim()) ? sc.message.trim() : '（此筆贊助未附加文字留言，純贊助支持！）';
+    document.getElementById('extendedContentList').innerHTML = `<div class="bg-white border border-[#132A46] rounded-lg p-3 text-xs sm:text-sm font-bold text-[#132A46] leading-relaxed break-words">${escapeHtml(msgText)}</div>`;
+    document.getElementById('extendedContentPanel').classList.remove('hidden');
+}
+
+let currentScreenshotDataUrl = '', currentScreenshotFileName = 'superchat.png';
+function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+}
+
+function captureSuperChatScreenshot() {
+    const sc = state.currentDrawnSuperChat; if (!sc) return;
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+    const width = 760, padding = 44, cardX = 28, cardY = 28, cardW = width - cardX * 2;
+    const msgText = (sc.message && sc.message.trim()) ? sc.message.trim() : '（此筆贊助未附加文字留言，純贊助支持！）';
+    const timestamp = document.getElementById('drawnTimestamp')?.textContent || new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    ctx.font = 'bold 24px "Inter", "Noto Sans TC", sans-serif';
+    const maxTextW = cardW - padding * 2, lines = []; let currentLine = '';
+    for (const ch of msgText) { const testLine = currentLine + ch; if (ctx.measureText(testLine).width > maxTextW && currentLine.length > 0) { lines.push(currentLine); currentLine = ch; } else currentLine = testLine; }
+    if (currentLine) lines.push(currentLine);
+    const lineHeight = 36, msgBoxH = Math.max(96, lines.length * lineHeight + 48), cardH = 260 + msgBoxH;
+    canvas.width = width; canvas.height = cardH + cardY * 2 + 12;
+    ctx.fillStyle = '#FAF7F0'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#132A46'; drawRoundedRect(ctx, cardX + 10, cardY + 10, cardW, cardH, 24); ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 24); ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = '#132A46'; ctx.stroke();
+    ctx.save(); drawRoundedRect(ctx, cardX, cardY, cardW, 64, 20); ctx.clip(); ctx.fillStyle = '#132A46'; ctx.fillRect(cardX, cardY, cardW, 64); ctx.restore();
+    ctx.fillStyle = '#F43F5E'; ctx.beginPath(); ctx.arc(cardX + 34, cardY + 32, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = '900 22px "Inter", "Noto Sans TC", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('SUPER CHAT 中獎留存', cardX + 54, cardY + 33);
+    ctx.fillStyle = '#FDE68A'; ctx.font = '900 16px ui-monospace, monospace'; ctx.textAlign = 'right'; ctx.fillText('CAELORA DIGITAL', cardX + cardW - 28, cardY + 33);
+    ctx.textAlign = 'center'; const centerX = canvas.width / 2;
+    ctx.fillStyle = '#132A46'; ctx.font = '900 38px "Inter", "Noto Sans TC", sans-serif'; ctx.fillText(sc.author, centerX, cardY + 124);
+    const badgeText = `${sc.amount} ・ ${sc.isSticker ? '超級貼圖' : 'Super Chat'}`; ctx.font = '900 20px "Inter", "Noto Sans TC", sans-serif';
+    const badgeW = ctx.measureText(badgeText).width + 44, badgeX = centerX - badgeW / 2, badgeY = cardY + 154;
+    ctx.fillStyle = '#FDE68A'; drawRoundedRect(ctx, badgeX, badgeY, badgeW, 40, 12); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#132A46'; ctx.stroke();
+    ctx.fillStyle = '#132A46'; ctx.fillText(badgeText, centerX, badgeY + 21);
+    const msgBoxX = cardX + 28, msgBoxY = cardY + 214, msgBoxW = cardW - 56;
+    ctx.fillStyle = '#FAF4EA'; drawRoundedRect(ctx, msgBoxX, msgBoxY, msgBoxW, msgBoxH, 16); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#132A46'; ctx.stroke();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = '#132A46'; ctx.font = 'bold 24px "Inter", "Noto Sans TC", sans-serif';
+    lines.forEach((line, idx) => ctx.fillText(line, msgBoxX + 24, msgBoxY + 24 + idx * lineHeight));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#64748B'; ctx.font = 'bold 16px "Inter", "Noto Sans TC", sans-serif'; ctx.fillText(`轉出時間：${timestamp}`, centerX, cardY + cardH - 24);
+    const safeAuthor = String(sc.author || 'superchat').replace(/[\\/:*?"<>|]/g, '_');
+    const fileName = `SC_${safeAuthor}_${Date.now()}.png`, dataUrl = canvas.toDataURL('image/png');
+    currentScreenshotDataUrl = dataUrl; currentScreenshotFileName = fileName;
+    openScreenshotPreviewModal(dataUrl, fileName);
+}
+
+function openScreenshotPreviewModal(dataUrl, fileName) {
+    currentScreenshotDataUrl = dataUrl; currentScreenshotFileName = fileName;
+    document.getElementById('screenshotPreviewImg').src = dataUrl;
+    const m = document.getElementById('screenshotPreviewModal'); m.classList.remove('hidden'); m.classList.add('flex');
+}
+function closeScreenshotPreviewModal() { const m = document.getElementById('screenshotPreviewModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+function downloadCurrentScreenshot() {
+    if (!currentScreenshotDataUrl) return;
+    try { const link = document.createElement('a'); link.download = currentScreenshotFileName; link.href = currentScreenshotDataUrl; link.click(); showToast('已開始儲存 Super Chat 紀念卡！'); }
+    catch { showToast('儲存失敗，請於圖片上按右鍵另存圖片'); }
+}
+
+function openMarqueeModal() {
+    state.activeMarqueeField = 'main';
+    document.getElementById('marqueeSubInput').value = state.marquee.subTitle || '';
+    document.getElementById('marqueeMainInput').value = state.marquee.mainTitle || '';
+    renderMarqueeBoard();
+    const m = document.getElementById('marqueeModal'); m.classList.remove('hidden'); m.classList.add('flex');
+}
+function closeMarqueeModal() { const m = document.getElementById('marqueeModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+function saveAndCloseMarqueeModal() { updateMarqueePreview(); closeMarqueeModal(); showToast('看板已更新'); }
+function setActiveMarqueeField(field) { state.activeMarqueeField = field === 'sub' ? 'sub' : 'main'; }
+function insertMarqueeEmoji(emoji) {
+    const inputEl = document.getElementById(state.activeMarqueeField === 'sub' ? 'marqueeSubInput' : 'marqueeMainInput');
+    if (!inputEl) return;
+    const maxLen = parseInt(inputEl.getAttribute('maxlength') || '24', 10);
+    const start = inputEl.selectionStart ?? inputEl.value.length, end = inputEl.selectionEnd ?? inputEl.value.length;
+    const nextVal = inputEl.value.slice(0, start) + emoji + inputEl.value.slice(end);
+    if (nextVal.length <= maxLen) { inputEl.value = nextVal; inputEl.focus(); updateMarqueePreview(); }
+    else showToast('已達看板字數上限');
+}
+function updateMarqueePreview() {
+    state.marquee.subTitle = document.getElementById('marqueeSubInput').value;
+    state.marquee.mainTitle = document.getElementById('marqueeMainInput').value;
+    renderMarqueeBoard(); saveStateToStorage();
+}
+
+function openSettingsModal() {
+    state.isBulkEditing = false;
+    document.getElementById('itemListContainer').classList.remove('hidden');
+    document.getElementById('bulkEditContainer').classList.add('hidden');
+    document.getElementById('bulkToggleBtn').textContent = '批量編輯';
+    document.getElementById('autoRefillCheckbox').checked = !state.removeAfterDraw;
+    renderSettingsList();
+    const m = document.getElementById('settingsModal'); m.classList.remove('hidden'); m.classList.add('flex');
+}
+function closeSettingsModal() { const m = document.getElementById('settingsModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+function saveAndCloseSettings() { if (state.isBulkEditing) applyBulkText(); saveStateToStorage(); renderChamberCapsules(false); updateUIControls(); closeSettingsModal(); showToast('設定已儲存'); }
+function renderSettingsList() {
+    const container = document.getElementById('itemListContainer');
+    document.getElementById('modalItemCount').textContent = `${state.availablePool.length} / ${state.allItems.length} 顆`;
+    const histEl = document.getElementById('historySummaryText');
+    histEl.textContent = state.history.length === 0 ? '無' : state.history.slice(0, 3).map((h) => h.text).join('、') + (state.history.length > 3 ? ` 等 ${state.history.length} 顆` : '');
+    if (state.allItems.length === 0) { container.innerHTML = `<div class="text-center py-8 text-xs font-bold text-slate-400">目前沒有扭蛋內容</div>`; return; }
+    container.innerHTML = state.allItems.map((item, idx) => {
+        const isRemaining = state.availablePool.includes(item);
+        return `<div class="flex items-center justify-between gap-2 bg-[#FAF4EA] hover:bg-[#E0F2FE]/60 px-3 py-2 rounded-xl border border-[#132A46] transition-colors">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="w-5 h-5 rounded-full bg-white text-[#132A46] text-[10px] font-black flex items-center justify-center border border-[#132A46] shrink-0">${idx + 1}</span>
+                <span class="text-sm font-bold text-[#132A46] truncate ${(!isRemaining && state.removeAfterDraw) ? 'line-through text-slate-400' : ''}">${escapeHtml(item)}</span>
+            </div>
+            <button type="button" onclick="deleteItem(${idx})" class="w-7 h-7 rounded-lg hover:bg-[#EF4444] text-slate-600 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer" title="刪除">×</button>
+        </div>`;
+    }).join('');
+}
+function addSingleItem(e) {
+    e.preventDefault(); const input = document.getElementById('newItemInput'); const val = input.value.trim(); if (!val) return;
+    state.allItems.push(val); state.availablePool.push(val); syncItemColors(); input.value = '';
+    if (state.isBulkEditing) document.getElementById('bulkTextarea').value = state.allItems.join('\n');
+    renderSettingsList(); renderChamberCapsules(false); updateUIControls(); saveStateToStorage(); showToast(`已新增「${val}」`);
+}
+function deleteItem(index) {
+    const removed = state.allItems.splice(index, 1)[0]; const poolIdx = state.availablePool.indexOf(removed);
+    if (poolIdx !== -1) state.availablePool.splice(poolIdx, 1);
+    renderSettingsList(); renderChamberCapsules(false); updateUIControls(); saveStateToStorage();
+}
+function toggleBulkEdit() {
+    state.isBulkEditing = !state.isBulkEditing;
+    const listEl = document.getElementById('itemListContainer'), bulkEl = document.getElementById('bulkEditContainer'), toggleBtn = document.getElementById('bulkToggleBtn');
+    if (state.isBulkEditing) { document.getElementById('bulkTextarea').value = state.allItems.join('\n'); listEl.classList.add('hidden'); bulkEl.classList.remove('hidden'); bulkEl.classList.add('flex'); toggleBtn.textContent = '清單檢視'; }
+    else { applyBulkText(); bulkEl.classList.add('hidden'); bulkEl.classList.remove('flex'); listEl.classList.remove('hidden'); toggleBtn.textContent = '批量編輯'; renderSettingsList(); }
+}
+function applyBulkText() {
+    const lines = document.getElementById('bulkTextarea').value.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+    state.allItems = lines; state.availablePool = [...lines]; syncItemColors(); renderChamberCapsules(false); updateUIControls();
+}
+function applyPreset(key) {
+    const items = PRESETS[key]; if (!items) return;
+    state.allItems = [...items]; state.availablePool = [...items]; state.itemColors = {}; syncItemColors(); state.history = [];
+    if (state.isBulkEditing) document.getElementById('bulkTextarea').value = state.allItems.join('\n');
+    renderSettingsList(); renderChamberCapsules(false); updateUIControls(); saveStateToStorage(); showToast('已套用範本');
+}
+function quickToggleAutoRefill() {
+    const nextUnlimited = state.removeAfterDraw; state.removeAfterDraw = !nextUnlimited;
+    if (nextUnlimited) state.availablePool = [...state.allItems];
+    const cb = document.getElementById('autoRefillCheckbox'); if (cb) cb.checked = nextUnlimited;
+    renderSettingsList(); renderChamberCapsules(false); updateUIControls(); saveStateToStorage();
+    showToast(nextUnlimited ? '已開啟「無限填裝」並補滿蛋艙' : '已切換為「轉出不放回」');
+}
+function toggleAutoRefillMode() {
+    const isAuto = document.getElementById('autoRefillCheckbox').checked; state.removeAfterDraw = !isAuto;
+    if (isAuto) state.availablePool = [...state.allItems];
+    renderSettingsList(); renderChamberCapsules(false); updateUIControls(); saveStateToStorage();
+}
+function resetAllPool() { state.availablePool = [...state.allItems]; state.history = []; renderSettingsList(); renderChamberCapsules(false); updateUIControls(); saveStateToStorage(); showToast('已補滿全部扭蛋'); }
+function clearAllCustomPool() {
+    if (state.allItems.length === 0 && state.availablePool.length === 0) { showToast('目前蛋艙已是空的'); return; }
+    openConfirmModal({
+        title: '確認清空全部扭蛋', message: `即將清空全部 ${state.allItems.length} 顆扭蛋項目！`, confirmText: '確定清空',
+        onConfirm: () => { state.allItems = []; state.availablePool = []; state.itemColors = {}; if (state.isBulkEditing) document.getElementById('bulkTextarea').value = ''; renderSettingsList(); renderChamberCapsules(false); updateUIControls(); saveStateToStorage(); showToast('已清空全部扭蛋項目'); }
+    });
+}
+
+function openHistoryModal() { renderHistoryModalList(); const m = document.getElementById('historyModal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+function closeHistoryModal() { const m = document.getElementById('historyModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+function setHistorySort(sortType) { state.historySort = sortType === 'oldest' ? 'oldest' : 'newest'; renderHistoryModalList(); }
+function clearHistoryRecords() {
+    const activeHistory = getActiveHistory();
+    if (activeHistory.length === 0) { showToast('目前沒有可清空的紀錄'); return; }
+    openConfirmModal({
+        title: '確認清空轉出紀錄', message: `即將清空目前 ${activeHistory.length} 筆轉出紀錄！`, confirmText: '確定清空',
+        onConfirm: () => { if (state.appMode === 'ytSuperChat') state.ytHistory = []; else state.history = []; saveStateToStorage(); updateUIControls(); renderHistoryModalList(); showToast('已清空轉出紀錄'); }
+    });
+}
+function renderHistoryModalList() {
+    const listEl = document.getElementById('historyModalList');
+    const badgeEl = document.getElementById('historyModalCountBadge');
+    const newestBtn = document.getElementById('sortNewestBtn'), oldestBtn = document.getElementById('sortOldestBtn');
+    const isOldest = state.historySort === 'oldest';
+    if (newestBtn && oldestBtn) {
+        newestBtn.className = !isOldest ? 'px-2.5 py-1 rounded-md text-xs font-black transition-all bg-[#132A46] text-white cursor-pointer' : 'px-2.5 py-1 rounded-md text-xs font-black transition-all text-[#132A46] hover:bg-[#E0F2FE]/60 cursor-pointer';
+        oldestBtn.className = isOldest ? 'px-2.5 py-1 rounded-md text-xs font-black transition-all bg-[#132A46] text-white cursor-pointer' : 'px-2.5 py-1 rounded-md text-xs font-black transition-all text-[#132A46] hover:bg-[#E0F2FE]/60 cursor-pointer';
+    }
+    const activeHistory = getActiveHistory(), total = activeHistory.length;
+    if (badgeEl) badgeEl.textContent = `${total} 顆`;
+    if (total === 0) { listEl.innerHTML = `<div class="h-full min-h-[160px] flex flex-col items-center justify-center text-center py-8 text-slate-400"><span class="text-xs font-black">目前還沒有任何轉出紀錄</span></div>`; return; }
+    const mapped = activeHistory.map((item, idx) => ({ ...item, drawOrder: total - idx, isLatest: idx === 0 }));
+    const orderedList = isOldest ? [...mapped].reverse() : mapped;
+    if (state.appMode === 'ytSuperChat') {
+        listEl.innerHTML = orderedList.map((entry) => `<div class="px-3 py-2.5 rounded-xl border ${entry.isLatest ? 'bg-[#FDE68A]/55 border-[#132A46]' : 'bg-[#FAF4EA] border-[#132A46]/35'} space-y-1"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><span class="px-2 py-0.5 rounded-md bg-white border border-[#132A46] text-[10px] font-black text-[#132A46] shrink-0">#${entry.drawOrder}</span><span class="text-sm font-black text-[#132A46] truncate">${escapeHtml(entry.author)}</span><span class="px-1.5 py-0.5 rounded bg-[#E0F2FE] border border-[#132A46]/40 text-[10px] font-black text-[#0284C7] shrink-0">${escapeHtml(entry.amount)}</span></div><span class="text-[11px] font-bold text-slate-500 shrink-0">${escapeHtml(entry.time)}</span></div><div class="text-xs font-bold text-slate-600 pl-1 break-words">${escapeHtml(entry.message || '（純贊助支持）')}</div></div>`).join('');
+    } else {
+        listEl.innerHTML = orderedList.map((entry) => `<div class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border ${entry.isLatest ? 'bg-[#FDE68A]/55 border-[#132A46]' : 'bg-[#FAF4EA] border-[#132A46]/35'}"><div class="flex items-center gap-2.5 min-w-0"><span class="px-2 py-0.5 rounded-md bg-white border border-[#132A46] text-[10px] font-black text-[#132A46] shrink-0">#${entry.drawOrder}</span><span class="text-sm font-black text-[#132A46] truncate">${escapeHtml(entry.text)}</span></div><span class="text-[11px] font-bold text-slate-500 shrink-0">${escapeHtml(entry.time)}</span></div>`).join('');
+    }
+}
+
+const YT_CURRENCY_META = {
+    TWD: { code: 'TWD', symbol: 'NT$', rateToTwd: 1, decimals: 0, presets: [0, 30, 75, 150, 300, 750, 1500] },
+    USD: { code: 'USD', symbol: '$', rateToTwd: 32, decimals: 2, presets: [0, 2, 5, 10, 20, 50] },
+    JPY: { code: 'JPY', symbol: '¥', rateToTwd: 0.21, decimals: 0, presets: [0, 200, 500, 1000, 2000, 5000] },
+    HKD: { code: 'HKD', symbol: 'HK$', rateToTwd: 4.1, decimals: 0, presets: [0, 10, 25, 50, 100, 250] }
+};
+function getYtCurrencyMeta(code) { return YT_CURRENCY_META[code] || YT_CURRENCY_META.TWD; }
+function sanitizeYtAmountInput(rawVal, code) { const m = getYtCurrencyMeta(code); const n = Math.max(0, Number(rawVal) || 0); return m.decimals > 0 ? Math.round(n * 100) / 100 : Math.floor(n); }
+function formatYtAmount(amount, code) { const m = getYtCurrencyMeta(code); const n = Number(amount) || 0; return `${m.symbol} ${m.decimals > 0 ? n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: m.decimals }) : Math.round(n).toLocaleString('en-US')}`; }
+function renderYtAmountPresets() {
+    const container = document.getElementById('ytMinAmountPresets'), currencyEl = document.getElementById('ytCurrencySelect'), minInput = document.getElementById('ytMinAmountInput');
+    if (!container || !currencyEl || !minInput) return;
+    const meta = getYtCurrencyMeta(currencyEl.value), curVal = sanitizeYtAmountInput(minInput.value, meta.code);
+    container.innerHTML = meta.presets.map((val) => `<button type="button" onclick="setYtMinAmountPreset(${val})" class="px-2 py-0.5 rounded-md border border-[#132A46] text-[10px] font-black transition-colors cursor-pointer ${Math.abs(curVal - val) < 1e-6 ? 'bg-[#132A46] text-[#FDE68A]' : 'bg-white hover:bg-[#FDE68A] text-[#132A46]'}">${val === 0 ? '不限' : val.toLocaleString('en-US')}</button>`).join('');
+}
+function updateYtDuplicateCardUI() {
+    const cb = document.getElementById('ytAllowDuplicateCheckbox'), card = document.getElementById('ytAllowDuplicateCard'), iconBox = document.getElementById('ytAllowDuplicateIconBox'), hint = document.getElementById('ytAllowDuplicateHint'), track = document.getElementById('ytAllowDuplicateSwitchTrack'), thumb = document.getElementById('ytAllowDuplicateSwitchThumb'), badge = document.getElementById('ytAllowDuplicateStatusBadge');
+    if (!cb || !card) return;
+    if (cb.checked) {
+        card.className = 'flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#132A46] shadow-[3px_3px_0px_#132A46] cursor-pointer transition-all hover:-translate-y-0.5 select-none';
+        if (iconBox) iconBox.className = 'w-8 h-8 rounded-xl bg-[#F59E0B] border-[1.5px] border-[#132A46] flex items-center justify-center text-white shrink-0 mt-0.5 transition-colors';
+        if (hint) hint.textContent = '預設開啟：同一觀眾多次斗內或倍數加碼時，可重複裝入蛋艙。';
+        if (track) track.className = 'relative block w-11 h-6 rounded-full bg-[#F59E0B] border-2 border-[#132A46] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#0284C7]';
+        if (thumb) thumb.style.transform = 'translate(20px, -50%)';
+        if (badge) { badge.textContent = '可重複入蛋'; badge.className = 'px-1.5 py-0.5 rounded border border-[#132A46] bg-[#F59E0B] text-[9px] font-black text-white leading-none whitespace-nowrap'; }
+    } else {
+        card.className = 'flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#F1F5F9] border-2 border-[#132A46] shadow-[3px_3px_0px_#132A46] cursor-pointer transition-all hover:-translate-y-0.5 select-none';
+        if (iconBox) iconBox.className = 'w-8 h-8 rounded-xl bg-white border-[1.5px] border-[#132A46] flex items-center justify-center text-[#132A46] shrink-0 mt-0.5 transition-colors';
+        if (hint) hint.textContent = '已關閉：待抽名單內每人限 1 顆，避免重複入蛋或洗版。';
+        if (track) track.className = 'relative block w-11 h-6 rounded-full bg-slate-300 border-2 border-[#132A46] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#0284C7]';
+        if (thumb) thumb.style.transform = 'translate(0px, -50%)';
+        if (badge) { badge.textContent = '每人限 1 顆'; badge.className = 'px-1.5 py-0.5 rounded border border-[#132A46] bg-white text-[9px] font-black text-[#132A46] leading-none whitespace-nowrap'; }
+    }
+}
+function updateYtAmountRuleUI() {
+    const currencyEl = document.getElementById('ytCurrencySelect'), prefixEl = document.getElementById('ytCurrencySymbolPrefix'), minInput = document.getElementById('ytMinAmountInput'), clearBtn = document.getElementById('ytMinAmountClearBtn'), headerBadge = document.getElementById('ytAmountHeaderBadge'), modeEl = document.getElementById('ytAmountModeSelect'), maxWrap = document.getElementById('ytMaxBallsWrap'), maxInput = document.getElementById('ytMaxBallsInput'), foreignEl = document.getElementById('ytForeignCurrencyModeSelect'), dupCb = document.getElementById('ytAllowDuplicateCheckbox'), summaryEl = document.getElementById('ytAmountRuleSummary');
+    if (!currencyEl || !minInput || !modeEl || !foreignEl || !summaryEl) return;
+    const meta = getYtCurrencyMeta(currencyEl.value), minAmount = sanitizeYtAmountInput(minInput.value, meta.code), amountMode = modeEl.value === 'perThreshold' ? 'perThreshold' : 'flat', maxBalls = Math.max(1, Math.min(50, Math.floor(Number(maxInput?.value) || 10))), foreignMode = foreignEl.value === 'sameOnly' ? 'sameOnly' : 'convert', allowDup = Boolean(dupCb?.checked);
+    if (prefixEl) prefixEl.textContent = meta.symbol;
+    minInput.step = meta.decimals > 0 ? '0.01' : '1';
+    if (clearBtn) clearBtn.classList.toggle('hidden', minAmount <= 0);
+    if (headerBadge) headerBadge.textContent = minAmount > 0 ? `滿 ${formatYtAmount(minAmount, meta.code)}` : '不限金額';
+    const enableMax = minAmount > 0 && amountMode === 'perThreshold';
+    if (maxWrap) maxWrap.classList.toggle('opacity-50', !enableMax);
+    if (maxInput) maxInput.disabled = !enableMax;
+    renderYtAmountPresets();
+    const fDesc = foreignMode === 'sameOnly' ? `僅接受 ${meta.code} 幣別` : '外幣依參考匯率換算判斷';
+    if (minAmount <= 0) { summaryEl.textContent = `規則預覽：不限金額與幣別，每筆 Super Chat / 超級貼圖皆裝入 1 顆扭蛋。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed'; return; }
+    if (amountMode === 'perThreshold' && !allowDup) { summaryEl.textContent = `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 可入蛋（${fDesc}）。⚠ 因下方未開啟「允許重複入蛋」，目前單筆仍僅計 1 顆。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#FEF3C7] border border-[#D97706] text-[10px] font-black text-[#92400E] leading-relaxed'; return; }
+    summaryEl.textContent = amountMode === 'perThreshold' ? `規則預覽：每滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆（單筆上限 ${maxBalls} 顆；${fDesc}）。` : `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆扭蛋（${fDesc}）。`;
+    summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed';
+}
+function setYtMinAmountPreset(amount) { const i = document.getElementById('ytMinAmountInput'); if (i) { i.value = amount; updateYtAmountRuleUI(); saveYtConfigInputs(); } }
+function handleYtCurrencyChange() { const i = document.getElementById('ytMinAmountInput'), c = document.getElementById('ytCurrencySelect'); if (i && c) i.value = sanitizeYtAmountInput(i.value, c.value); updateYtAmountRuleUI(); saveYtConfigInputs(); }
+function handleYtAmountFieldInput() { updateYtAmountRuleUI(); saveYtConfigInputs(); }
+function handleYtAllowDuplicateChange() { updateYtDuplicateCardUI(); updateYtAmountRuleUI(); saveYtConfigInputs(); }
+
+function openYtConfigModal() {
+    document.getElementById('ytVideoInput').value = state.ytConfig.videoUrlOrId || '';
+    const apiKeyInput = document.getElementById('ytApiKeyInput');
+    apiKeyInput.value = state.ytConfig.apiKey || ''; apiKeyInput.type = 'password';
+    document.getElementById('ytApiKeyEyeShow')?.classList.remove('hidden');
+    document.getElementById('ytApiKeyEyeHide')?.classList.add('hidden');
+    const curCode = YT_CURRENCY_META[state.ytConfig.currency] ? state.ytConfig.currency : 'TWD';
+    document.getElementById('ytCurrencySelect').value = curCode;
+    document.getElementById('ytMinAmountInput').value = sanitizeYtAmountInput(state.ytConfig.minAmount, curCode);
+    document.getElementById('ytAmountModeSelect').value = state.ytConfig.amountMode === 'perThreshold' ? 'perThreshold' : 'flat';
+    document.getElementById('ytMaxBallsInput').value = Math.max(1, Math.min(50, Math.floor(Number(state.ytConfig.maxBallsPerSc) || 10)));
+    document.getElementById('ytForeignCurrencyModeSelect').value = state.ytConfig.foreignCurrencyMode === 'sameOnly' ? 'sameOnly' : 'convert';
+    document.getElementById('ytDurationMinutesInput').value = Number(state.ytConfig.durationMinutes) || 0;
+    document.getElementById('ytAllowDuplicateCheckbox').checked = state.ytConfig.allowDuplicateUser !== false;
+    updateYtDuplicateCardUI(); updateYtAmountRuleUI(); updateYtModalStatusUI();
+    const m = document.getElementById('ytConfigModal'); m.classList.remove('hidden'); m.classList.add('flex');
+}
+function toggleYtApiKeyVisibility() {
+    const input = document.getElementById('ytApiKeyInput'); const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    document.getElementById('ytApiKeyEyeShow')?.classList.toggle('hidden', isHidden);
+    document.getElementById('ytApiKeyEyeHide')?.classList.toggle('hidden', !isHidden);
+}
+function closeYtConfigModal() { const m = document.getElementById('ytConfigModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+function openYtPoolModal() { renderYtQueuePreview(); const m = document.getElementById('ytPoolModal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+function closeYtPoolModal() { const m = document.getElementById('ytPoolModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+function saveYtConfigInputs() {
+    state.ytConfig.videoUrlOrId = document.getElementById('ytVideoInput').value.trim();
+    state.ytConfig.apiKey = document.getElementById('ytApiKeyInput').value.trim();
+    const curCode = document.getElementById('ytCurrencySelect').value || 'TWD';
+    state.ytConfig.currency = YT_CURRENCY_META[curCode] ? curCode : 'TWD';
+    state.ytConfig.minAmount = sanitizeYtAmountInput(document.getElementById('ytMinAmountInput').value, state.ytConfig.currency);
+    state.ytConfig.amountMode = document.getElementById('ytAmountModeSelect').value === 'perThreshold' ? 'perThreshold' : 'flat';
+    state.ytConfig.maxBallsPerSc = Math.max(1, Math.min(50, Math.floor(Number(document.getElementById('ytMaxBallsInput').value) || 10)));
+    state.ytConfig.foreignCurrencyMode = document.getElementById('ytForeignCurrencyModeSelect').value === 'sameOnly' ? 'sameOnly' : 'convert';
+    const dur = Math.max(0, Math.floor(Number(document.getElementById('ytDurationMinutesInput').value) || 0));
+    state.ytConfig.durationMinutes = dur;
+    if (dur === 0 && !state.ytLive.isConnected) { state.ytLive.isExpired = false; state.ytLive.endTime = null; }
+    state.ytConfig.allowDuplicateUser = document.getElementById('ytAllowDuplicateCheckbox').checked === true;
+    saveStateToStorage(); updateYtCountdownDisplay();
+}
+function setYtDurationPreset(minutes) { const i = document.getElementById('ytDurationMinutesInput'); if (i) { i.value = minutes; saveYtConfigInputs(); } }
+function startYtCountdown() {
+    if (state.ytLive.countdownTimer) { clearInterval(state.ytLive.countdownTimer); state.ytLive.countdownTimer = null; }
+    state.ytLive.isExpired = false;
+    const mins = Math.max(0, Math.floor(Number(state.ytConfig.durationMinutes) || 0));
+    if (mins > 0) { state.ytLive.endTime = Date.now() + mins * 60 * 1000; state.ytLive.countdownTimer = setInterval(updateYtCountdownDisplay, 1000); }
+    else state.ytLive.endTime = null;
+    updateYtCountdownDisplay();
+}
+function updateYtCountdownDisplay() {
+    const dashboard = document.getElementById('ytCountdownDashboard'); if (!dashboard) return;
+    if (state.appMode !== 'ytSuperChat' || (!state.ytLive.endTime && !state.ytLive.isExpired)) { dashboard.classList.add('hidden'); return; }
+    dashboard.classList.remove('hidden');
+    const dotEl = document.getElementById('ytDashboardDot'), statusLabel = document.getElementById('ytDashboardStatusLabel'), timeDisplay = document.getElementById('ytDashboardTimeDisplay');
+    if (state.ytLive.isExpired) {
+        dotEl.className = 'w-2 h-2 rounded-full bg-[#FB7185] shrink-0'; statusLabel.textContent = '限時已截止・仍可轉出剩餘扭蛋'; timeDisplay.textContent = '00:00:00';
+        timeDisplay.className = 'relative z-10 font-mono text-2xl sm:text-[26px] font-black tracking-widest text-[#FB7185] tabular-nums leading-none drop-shadow-[0_0_8px_rgba(251,113,133,0.45)] shrink-0'; return;
+    }
+    const remainingMs = state.ytLive.endTime - Date.now();
+    if (remainingMs <= 0) { handleYtCountdownExpired(); return; }
+    const totalSeconds = Math.ceil(remainingMs / 1000);
+    timeDisplay.textContent = [Math.floor(totalSeconds / 3600), Math.floor((totalSeconds % 3600) / 60), totalSeconds % 60].map((n) => String(n).padStart(2, '0')).join(':');
+    const isLow = totalSeconds <= 60;
+    dotEl.className = `w-2 h-2 rounded-full ${isLow ? 'bg-[#FB7185]' : 'bg-[#10B981]'} animate-pulse shrink-0`;
+    statusLabel.textContent = isLow ? '即將截止接收 Super Chat' : '限時串接倒數中';
+    timeDisplay.className = `relative z-10 font-mono text-2xl sm:text-[26px] font-black tracking-widest ${isLow ? 'text-[#FB7185] drop-shadow-[0_0_8px_rgba(251,113,133,0.45)]' : 'text-[#FDE68A] drop-shadow-[0_0_8px_rgba(253,230,138,0.45)]'} tabular-nums leading-none shrink-0`;
+}
+function simulateYtCountdownTest(seconds = 15) {
+    if (state.ytLive.countdownTimer) clearInterval(state.ytLive.countdownTimer);
+    state.ytLive.isConnected = true; state.ytLive.isExpired = false; state.ytLive.endTime = Date.now() + seconds * 1000;
+    state.ytLive.countdownTimer = setInterval(updateYtCountdownDisplay, 1000);
+    updateYtModalStatusUI(); updateUIControls(); closeYtConfigModal();
+    showToast(`已啟動 ${seconds} 秒限時模擬！倒數結束後將停止接收新 SC`);
+}
+function handleYtCountdownExpired() {
+    state.ytLive.isExpired = true; state.ytLive.endTime = null; stopYtLivePolling(true);
+    showToast('限時串接時間已到！已停止接收新 Super Chat，仍可繼續轉出剩餘扭蛋');
+}
+function extractYoutubeVideoId(raw) {
+    if (!raw) return ''; const t = raw.trim(); if (/^[a-zA-Z0-9_-]{11}$/.test(t)) return t;
+    try { const u = new URL(t); if (u.hostname.includes('youtu.be')) return u.pathname.replace('/', '').slice(0, 11); if (u.searchParams.get('v')) return u.searchParams.get('v').slice(0, 11); const m = u.pathname.match(/\/live\/([a-zA-Z0-9_-]{11})/); if (m) return m[1]; } catch {} return '';
+}
+function updateYtModalStatusUI() {
+    const titleEl = document.getElementById('ytModalConnTitle'), subEl = document.getElementById('ytModalConnSub'), dotEl = document.getElementById('ytModalConnDot'), btnEl = document.getElementById('ytConnectToggleBtn');
+    if (!titleEl || !btnEl) return;
+    if (state.ytLive.isConnected) {
+        dotEl.className = 'w-2.5 h-2.5 rounded-full bg-[#10B981] animate-pulse shrink-0';
+        titleEl.textContent = '已連線至 YT 直播聊天室'; subEl.textContent = '正在即時監聽 Super Chat 與超級貼圖...';
+        btnEl.textContent = '中斷連線'; btnEl.className = 'flex-1 py-2.5 px-3 rounded-xl bg-[#EF4444] hover:bg-[#DC2626] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[3px_3px_0px_#132A46] transition-all cursor-pointer';
+    } else {
+        dotEl.className = 'w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0';
+        titleEl.textContent = '尚未連線 YT 直播間'; subEl.textContent = '輸入直播網址與 API Key 即可自動抓取 Super Chat 與超級貼圖';
+        btnEl.textContent = '開始連線'; btnEl.className = 'flex-1 py-2.5 px-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[3px_3px_0px_#132A46] transition-all cursor-pointer';
+    }
+}
+async function toggleYtLiveConnection() {
+    if (state.ytLive.isConnected) { stopYtLivePolling(); showToast('已停止監聽直播聊天室'); return; }
+    saveYtConfigInputs();
+    const videoId = extractYoutubeVideoId(state.ytConfig.videoUrlOrId), apiKey = state.ytConfig.apiKey;
+    if (!videoId || !apiKey) { showToast('請先輸入正確的 YouTube 直播網址與 API Key'); return; }
+    const btnEl = document.getElementById('ytConnectToggleBtn'); btnEl.disabled = true; btnEl.textContent = '連線中...';
+    try {
+        const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id=${encodeURIComponent(videoId)}&key=${encodeURIComponent(apiKey)}`);
+        if (!res.ok) throw new Error('無法讀取直播資訊，請確認網址與 API Key');
+        const data = await res.json();
+        const liveChatId = data?.items?.[0]?.liveStreamingDetails?.activeLiveChatId;
+        if (!liveChatId) throw new Error('找不到進行中的直播聊天室（請確認直播已開始）');
+        state.ytLive.isConnected = true;
+        state.ytLive.isInitialPoll = true;
+        state.ytLive.liveChatId = liveChatId;
+        state.ytLive.nextPageToken = null;
+        startYtCountdown(); updateYtModalStatusUI(); updateUIControls();
+        showToast('成功連線 YT 直播！將自動接收新的 Super Chat 與超級貼圖');
+        pollYtLiveChatMessages();
+    } catch (err) {
+        state.ytLive.isConnected = false; updateYtModalStatusUI(); updateUIControls(); showToast(err.message || '連線失敗');
+    } finally { btnEl.disabled = false; }
+}
+function stopYtLivePolling(keepExpiredState = false) {
+    state.ytLive.isConnected = false; state.ytLive.liveChatId = null; state.ytLive.isInitialPoll = true;
+    if (!keepExpiredState) { state.ytLive.isExpired = false; state.ytLive.endTime = null; }
+    if (state.ytLive.pollTimer) { clearTimeout(state.ytLive.pollTimer); state.ytLive.pollTimer = null; }
+    if (state.ytLive.countdownTimer) { clearInterval(state.ytLive.countdownTimer); state.ytLive.countdownTimer = null; }
+    updateYtModalStatusUI(); updateUIControls();
+}
+async function pollYtLiveChatMessages() {
+    if (!state.ytLive.isConnected || !state.ytLive.liveChatId) return;
+    try {
+        let url = `https://www.googleapis.com/youtube/v3/liveChat/messages?liveChatId=${encodeURIComponent(state.ytLive.liveChatId)}&part=snippet,authorDetails&key=${encodeURIComponent(state.ytConfig.apiKey)}`;
+        if (state.ytLive.nextPageToken) url += `&pageToken=${encodeURIComponent(state.ytLive.nextPageToken)}`;
+        const res = await fetch(url); if (!res.ok) throw new Error('輪詢中斷');
+        const data = await res.json(); state.ytLive.nextPageToken = data.nextPageToken || state.ytLive.nextPageToken;
+        const items = Array.isArray(data.items) ? data.items : [];
+
+        // 首次連線先將既有歷史訊息標記已讀，避免開台前的舊 SC 一次湧入蛋艙
+        if (state.ytLive.isInitialPoll) {
+            items.forEach((msg) => { if (msg?.id) state.ytLive.seenMessageIds[msg.id] = true; });
+            state.ytLive.isInitialPoll = false;
+        } else {
+            let addedCount = 0;
+            items.forEach((msg) => {
+                if (!msg?.id || state.ytLive.seenMessageIds[msg.id]) return;
+                state.ytLive.seenMessageIds[msg.id] = true;
+                const s = msg.snippet || {}, author = msg.authorDetails?.displayName || '熱心觀眾';
+                if (s.type === 'superChatEvent' && s.superChatDetails) {
+                    const d = s.superChatDetails;
+                    const r = enqueueSuperChatEntry({
+                        id: msg.id,
+                        author,
+                        amount: d.amountDisplayString || 'Super Chat',
+                        currency: d.currency,
+                        amountValue: d.amountMicros ? Number(d.amountMicros) / 1000000 : undefined,
+                        message: d.userComment || '',
+                        isSticker: false
+                    });
+                    if (r.added) addedCount += r.count;
+                } else if (s.type === 'superStickerEvent' && s.superStickerDetails) {
+                    const d = s.superStickerDetails;
+                    const stickerAlt = d.superStickerMetadata?.altText ? `【超級貼圖：${d.superStickerMetadata.altText}】` : '【超級貼圖支持】';
+                    const r = enqueueSuperChatEntry({
+                        id: msg.id,
+                        author,
+                        amount: d.amountDisplayString || '超級貼圖',
+                        currency: d.currency,
+                        amountValue: d.amountMicros ? Number(d.amountMicros) / 1000000 : undefined,
+                        message: stickerAlt,
+                        isSticker: true
+                    });
+                    if (r.added) addedCount += r.count;
+                }
+            });
+            if (addedCount > 0) {
+                saveStateToStorage(); renderChamberCapsules(true); updateUIControls();
+                showToast(`收到並裝入 ${addedCount} 顆贊助扭蛋！`);
+            }
+        }
+        state.ytLive.pollTimer = setTimeout(pollYtLiveChatMessages, Math.max(3500, Number(data.pollingIntervalMillis) || 5000));
+    } catch { stopYtLivePolling(); showToast('YT 直播聊天室連線已中斷'); }
+}
+function parseSuperChatAmountValue(e) { if (typeof e.amountValue === 'number' && !Number.isNaN(e.amountValue)) return e.amountValue; const m = String(e.amount || '').replace(/,/g, '').match(/[\d.]+/); return m ? parseFloat(m[0]) : 0; }
+function parseSuperChatCurrency(e) { if (e.currency) return e.currency.trim().toUpperCase(); const r = String(e.amount || ''); if (/NT\$|TWD/i.test(r)) return 'TWD'; if (/HK\$|HKD/i.test(r)) return 'HKD'; if (/US\$|USD|\$/i.test(r)) return 'USD'; if (/JP¥|¥|￥|JPY/i.test(r)) return 'JPY'; return state.ytConfig.currency || 'TWD'; }
+function enqueueSuperChatEntry(entry) {
+    if (state.ytLive.isExpired) return { added: false, count: 0, reason: 'expired' };
+    const baseCurrency = YT_CURRENCY_META[state.ytConfig.currency] ? state.ytConfig.currency : 'TWD';
+    const minAmount = sanitizeYtAmountInput(state.ytConfig.minAmount, baseCurrency);
+    const entryCurrency = parseSuperChatCurrency(entry), rawVal = parseSuperChatAmountValue(entry);
+    let eff = rawVal;
+    if (minAmount > 0) {
+        if (entryCurrency !== baseCurrency) {
+            if (state.ytConfig.foreignCurrencyMode === 'sameOnly') return { added: false, count: 0, reason: 'currency', baseCurrency };
+            const fromM = YT_CURRENCY_META[entryCurrency], baseM = getYtCurrencyMeta(baseCurrency);
+            if (!fromM) return { added: false, count: 0, reason: 'currency', baseCurrency };
+            eff = (rawVal * fromM.rateToTwd) / baseM.rateToTwd;
+        }
+        if (eff + 1e-6 < minAmount) return { added: false, count: 0, reason: 'belowMin', baseCurrency };
+    }
+    const allowDup = state.ytConfig.allowDuplicateUser === true;
+    if (!allowDup && state.ytPool.some((i) => i.author === entry.author)) return { added: false, count: 0, reason: 'duplicate' };
+    let ballCount = 1;
+    if (allowDup && state.ytConfig.amountMode === 'perThreshold' && minAmount > 0) {
+        ballCount = Math.min(Math.max(1, Math.min(50, Math.floor(Number(state.ytConfig.maxBallsPerSc) || 10))), Math.max(1, Math.floor((eff + 1e-6) / minAmount)));
+    }
+    const baseId = entry.id || `sc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const timeStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    for (let k = 1; k <= ballCount; k++) {
+        state.ytPool.push({
+            id: ballCount > 1 ? `${baseId}_${k}` : baseId,
+            author: entry.author,
+            amount: ballCount > 1 ? `${entry.amount} (${k}/${ballCount})` : entry.amount,
+            message: entry.message,
+            isSticker: Boolean(entry.isSticker),
+            time: timeStr
+        });
+    }
+    syncItemColors(); return { added: true, count: ballCount };
+}
+function simulateSuperChat() {
+    if (state.ytLive.isExpired) { showToast('限時串接已截止，無法再加入新的 Super Chat'); return; }
+    const sample = SAMPLE_SUPER_CHATS[Math.floor(Math.random() * SAMPLE_SUPER_CHATS.length)];
+    const suffix = Math.floor(10 + Math.random() * 89), authorName = `${sample.author}#${suffix}`;
+    const r = enqueueSuperChatEntry({ id: `sim_${Date.now()}_${suffix}`, author: authorName, amount: sample.amount, currency: 'TWD', message: sample.message });
+    if (!r.added) { showToast(r.reason === 'duplicate' ? `${authorName} 已在名單中` : `${authorName} (${sample.amount}) 未達門檻`); return; }
+    saveStateToStorage(); renderChamberCapsules(true); updateUIControls();
+    showToast(r.count > 1 ? `已裝入 ${authorName} (${sample.amount})，依倍數共 ${r.count} 顆！` : `已裝入 ${authorName} (${sample.amount}) 的 Super Chat！`);
+}
+function addManualYtEntry(e) {
+    e.preventDefault(); const aEl = document.getElementById('ytManualAuthorInput'), amtEl = document.getElementById('ytManualAmountInput'), mEl = document.getElementById('ytManualMessageInput');
+    const author = aEl.value.trim(); if (!author) { showToast('請輸入觀眾名稱'); aEl.focus(); return; }
+    if (!state.ytConfig.allowDuplicateUser && state.ytPool.some((i) => i.author === author)) { showToast(`「${author}」已在名單中`); return; }
+    state.ytPool.push({ id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, author, amount: amtEl.value.trim() || '手動新增', message: mEl.value.trim(), time: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) });
+    syncItemColors(); aEl.value = ''; amtEl.value = ''; mEl.value = ''; aEl.focus();
+    saveStateToStorage(); renderChamberCapsules(true); updateUIControls(); renderYtQueuePreview(); showToast(`已手動新增「${author}」`);
+}
+function removeYtPoolItem(idx) { state.ytPool.splice(idx, 1); saveStateToStorage(); renderChamberCapsules(false); updateUIControls(); renderYtQueuePreview(); }
+function clearYtPool() {
+    if (state.ytPool.length === 0) return;
+    openConfirmModal({ title: '確認清空 Super Chat 名單', message: `即將清空目前蛋艙中 ${state.ytPool.length} 筆待抽名單！`, confirmText: '確定清空', onConfirm: () => { state.ytPool = []; saveStateToStorage(); renderChamberCapsules(false); updateUIControls(); renderYtQueuePreview(); showToast('已清空待抽 Super Chat 名單'); } });
+}
+function renderYtQueuePreview() {
+    const listEl = document.getElementById('ytQueuePreviewList'), countEl = document.getElementById('ytQueueCountLabel');
+    countEl.textContent = `${state.ytPool.length} 筆`;
+    if (state.ytPool.length === 0) { listEl.innerHTML = `<div class="text-center py-5 text-xs font-bold text-slate-400 bg-[#FAF4EA] rounded-xl border border-dashed border-slate-300">目前蛋艙內尚無 Super Chat 名單</div>`; return; }
+    listEl.innerHTML = state.ytPool.map((sc, idx) => `<div class="flex items-center justify-between gap-2 bg-[#FAF4EA] px-3 py-2 rounded-xl border border-[#132A46]"><div class="min-w-0"><div class="flex items-center gap-1.5"><span class="text-xs font-black text-[#132A46] truncate">${escapeHtml(sc.author)}</span><span class="px-1.5 py-0.5 rounded bg-[#FDE68A] border border-[#132A46]/40 text-[10px] font-black text-[#132A46] shrink-0">${escapeHtml(sc.amount)}</span></div><div class="text-[11px] font-bold text-slate-500 truncate">${escapeHtml(sc.message || '（純贊助支持）')}</div></div><button type="button" onclick="removeYtPoolItem(${idx})" class="w-6 h-6 rounded-lg hover:bg-[#EF4444] text-slate-600 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer">×</button></div>`).join('');
+}
+
+let pendingConfirmCallback = null;
+function openConfirmModal({ title, message, confirmText = '確定清空', onConfirm }) {
+    document.getElementById('confirmModalTitle').textContent = title;
+    document.getElementById('confirmModalMessage').textContent = message;
+    document.getElementById('confirmModalOkBtn').textContent = confirmText;
+    pendingConfirmCallback = typeof onConfirm === 'function' ? onConfirm : null;
+    const m = document.getElementById('confirmModal'); m.classList.remove('hidden'); m.classList.add('flex');
+}
+function closeConfirmModal() { const m = document.getElementById('confirmModal'); m.classList.add('hidden'); m.classList.remove('flex'); pendingConfirmCallback = null; }
+function executeConfirmAction() { const cb = pendingConfirmCallback; closeConfirmModal(); if (cb) cb(); }
+
+let toastTimer = null;
+function showToast(msg) {
+    const toast = document.getElementById('toastMessage');
+    document.getElementById('toastText').textContent = msg;
+    toast.classList.remove('opacity-0', 'translate-y-2'); toast.classList.add('opacity-100', 'translate-y-0');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.classList.add('opacity-0', 'translate-y-2'); toast.classList.remove('opacity-100', 'translate-y-0'); }, 2200);
+}
+
+const TUTORIAL_STEPS = [
+    { tag: '頂部列功能', title: '切換扭蛋機樣式與配色', desc: '在視窗右上角可以自由切換「經典 / 復古」兩種機型與三款精選配色；隨時也能點擊「? 導覽」再次查看本教學。',
+      visual: `<div class="flex items-center justify-center gap-2 bg-[#132A46] px-3 py-2.5 rounded-xl border-2 border-[#132A46]"><span class="px-2 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-black border border-white/25 inline-flex items-center gap-1"><span class="w-3.5 h-3.5 rounded-full bg-[#FDE68A] text-[#132A46] flex items-center justify-center text-[9px] font-black leading-none">?</span><span>導覽</span></span><span class="px-2.5 py-0.5 rounded-full bg-[#FDE68A] text-[#132A46] text-[11px] font-black">經典 / 復古</span><span class="flex items-center gap-1.5 bg-white/15 px-2 py-1 rounded-full"><span class="w-3 h-3 rounded-full" style="background:linear-gradient(135deg,#EF4444 55%,#FFF 55%);"></span><span class="w-3 h-3 rounded-full" style="background:linear-gradient(135deg,#86BE4B 55%,#CBD5E1 55%);"></span><span class="w-3 h-3 rounded-full" style="background:linear-gradient(135deg,#F3CA52 52%,#29B6D8 52%);"></span></span></div>` },
+    { tag: '機身銘牌切換', title: '一鍵切換「自訂模式 / YT 直播」', desc: '點擊扭蛋機左側的白色銘牌，就能在「自訂模式」與「YT 直播 Super Chat」之間快速切換，串接直播後即可自動匯入斗內與超級貼圖抽獎。',
+      visual: `<div class="flex items-center justify-center gap-3"><div class="px-3 py-1.5 rounded-lg bg-white border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#E2B87E]"></span><span class="text-xs font-black text-[#132A46]">自訂模式</span></div><span class="text-sm font-black text-[#0284C7]">⇄</span><div class="px-3 py-1.5 rounded-lg bg-white border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span><span class="text-xs font-black text-[#DC2626]">YT 直播</span></div></div>` },
+    { tag: '看板與抽籤操作', title: '編輯主題看板與轉動扭蛋', desc: '點擊機台最上方的看板就能更換標題與裝飾圖示（Emoji）；填裝好內容後，轉動把手或按空白鍵（Space）就能轉出扭蛋並打開驚喜！',
+      visual: `<div class="flex flex-col items-center gap-2"><div class="px-4 py-1.5 rounded-lg bg-[#132A46] text-white border-2 border-[#132A46] text-center"><div class="text-[8px] font-black tracking-widest text-[#E2B87E]">LUCKY GACHA</div><div class="text-xs font-black">✨ 今日幸運扭蛋 ✨</div></div><span class="text-[11px] font-bold text-slate-500">點擊看板可編輯標題與圖示 ・ 按 Space 快速轉蛋</span></div>` },
+    { tag: '自訂模式進階', title: '使用「批量編輯」快速填裝', desc: '點擊右側蛋艙的「編輯」或機台上的「填裝」，再點「批量編輯」，只要用換行分隔（一行一顆扭蛋），就能一次匯入或修改大量抽籤選項！',
+      visual: `<div class="flex flex-col items-center gap-1.5"><div class="w-full max-w-[210px] bg-[#FAF4EA] border-2 border-[#132A46] rounded-lg px-3 py-2 text-left text-[11px] font-bold text-[#132A46] leading-relaxed"><div>日式厚切豬排丼</div><div>濃郁豚骨拉麵</div><div>泰式打拋豬飯</div></div><span class="px-2.5 py-0.5 rounded-md bg-white border border-[#132A46] text-[10px] font-black text-[#132A46]">切換「批量編輯」・一行一顆</span></div>` },
+    { tag: '自訂模式進階', title: '開蛋後一鍵開啟「Google AI 延伸」', desc: '自訂模式打開扭蛋後，點擊左下角「Google AI 延伸」，系統會自動帶入你的看板主題與抽中項目開啟 Google AI 模式，幫你發想更多同情境的新點子！',
+      visual: `<div class="flex flex-col items-center gap-2"><div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] text-xs font-black text-[#132A46]"><span>✨ Google AI 延伸</span></div><span class="text-[11px] font-bold text-slate-500">免金鑰、一鍵開啟 Google AI 模式找靈感</span></div>` },
+    { tag: 'YT 直播專屬', title: '抽中 Super Chat 可「截圖留存」', desc: 'YT 直播模式下抽中觀眾並開蛋後，會自動顯示留言內容；點擊左下角「截圖留存」，即可產生精緻的紀念圖卡並另存圖片檔案！',
+      visual: `<div class="flex flex-col items-center gap-2"><div class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] text-xs font-black text-[#132A46]"><span>截圖留存</span></div><span class="text-[11px] font-bold text-slate-500">自動排版觀眾名稱、金額與留言成 PNG 圖卡</span></div>` }
+];
+
+let currentTutorialStep = 0;
+
+function openTutorialModal(stepIndex = 0) {
+    currentTutorialStep = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, stepIndex));
+    const skipBtn = document.getElementById('tutorialSkipBtn');
+    if (skipBtn) skipBtn.classList.remove('hidden');
+    renderTutorialStep();
+    const m = document.getElementById('tutorialModal'); m.classList.remove('hidden'); m.classList.add('flex');
+}
+function renderTutorialStep() {
+    const step = TUTORIAL_STEPS[currentTutorialStep];
+    document.getElementById('tutorialStepBadge').textContent = `${currentTutorialStep + 1} / ${TUTORIAL_STEPS.length}`;
+    document.getElementById('tutorialContentBody').innerHTML = `
+        <div class="inline-flex self-center items-center px-2.5 py-0.5 rounded-full bg-[#E0F2FE] border border-[#132A46] text-[10px] font-black text-[#132A46]">${step.tag}</div>
+        <div class="py-3 px-2 rounded-xl bg-white border-2 border-[#132A46]">${step.visual}</div>
+        <div class="text-center space-y-1"><h3 class="text-base font-black text-[#132A46]">${step.title}</h3><p class="text-xs font-bold text-slate-600 leading-relaxed">${step.desc}</p></div>`;
+    document.getElementById('tutorialDots').innerHTML = TUTORIAL_STEPS.map((_, idx) => `<button type="button" onclick="goToTutorialStep(${idx})" aria-label="第 ${idx + 1} 步" class="h-2 rounded-full transition-all cursor-pointer ${idx === currentTutorialStep ? 'w-5 bg-[#0284C7]' : 'w-2 bg-slate-300 hover:bg-slate-400'}"></button>`).join('');
+    const prevBtn = document.getElementById('tutorialPrevBtn');
+    prevBtn.disabled = currentTutorialStep === 0; prevBtn.classList.toggle('opacity-40', currentTutorialStep === 0); prevBtn.classList.toggle('cursor-not-allowed', currentTutorialStep === 0);
+    document.getElementById('tutorialNextBtn').textContent = currentTutorialStep === TUTORIAL_STEPS.length - 1 ? '開始使用' : '下一步';
+}
+function goToTutorialStep(idx) { currentTutorialStep = idx; renderTutorialStep(); }
+function prevTutorialStep() { if (currentTutorialStep > 0) { currentTutorialStep--; renderTutorialStep(); } }
+function nextTutorialStep() { if (currentTutorialStep < TUTORIAL_STEPS.length - 1) { currentTutorialStep++; renderTutorialStep(); } else finishTutorial(); }
+function finishTutorial() {
+    const m = document.getElementById('tutorialModal'); m.classList.add('hidden'); m.classList.remove('flex');
+    try { localStorage.setItem('gacha_tutorial_seen_v1', '1'); } catch {}
+}
+
+function escapeHtml(text) { const d = document.createElement('div'); d.textContent = text; return d.innerHTML; }
+
+document.addEventListener('keydown', (e) => {
+    const introOpen = !document.getElementById('introOverlay')?.classList.contains('hidden');
+    if (introOpen) {
+        if (e.key === 'Escape' || e.code === 'Space' || e.key === 'Enter') {
+            e.preventDefault();
+            dismissIntro();
+        }
+        return;
+    }
+
+    const companyOpen = !document.getElementById('companyModal').classList.contains('hidden');
+    const tutorialOpen = !document.getElementById('tutorialModal').classList.contains('hidden');
+    const screenshotOpen = !document.getElementById('screenshotPreviewModal').classList.contains('hidden');
+    const confirmOpen = !document.getElementById('confirmModal').classList.contains('hidden');
+    const marqueeOpen = !document.getElementById('marqueeModal').classList.contains('hidden');
+    const settingsOpen = !document.getElementById('settingsModal').classList.contains('hidden');
+    const historyOpen = !document.getElementById('historyModal').classList.contains('hidden');
+    const ytConfigOpen = !document.getElementById('ytConfigModal').classList.contains('hidden');
+    const ytPoolOpen = !document.getElementById('ytPoolModal').classList.contains('hidden');
+    const revealOpen = !document.getElementById('revealModal').classList.contains('hidden');
+
+    if (e.key === 'Escape') {
+        if (companyOpen) { closeCompanyModal(); return; }
+        if (tutorialOpen) { finishTutorial(); return; }
+        if (screenshotOpen) { closeScreenshotPreviewModal(); return; }
+        if (confirmOpen) { closeConfirmModal(); return; }
+        if (marqueeOpen) closeMarqueeModal();
+        if (settingsOpen) closeSettingsModal();
+        if (historyOpen) closeHistoryModal();
+        if (ytConfigOpen) closeYtConfigModal();
+        if (ytPoolOpen) closeYtPoolModal();
+        if (revealOpen) closeRevealModal();
+        return;
+    }
+    if (companyOpen || tutorialOpen || screenshotOpen || confirmOpen || marqueeOpen || settingsOpen || historyOpen || ytConfigOpen || ytPoolOpen) return;
+    if (e.code === 'Space' || e.key === 'Enter') {
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        e.preventDefault();
+        if (revealOpen) { if (!state.isCapsuleOpened) crackOpenCapsule(); else closeRevealModal(); }
+        else handleMainAction();
+    }
+});
+
+// Expose functions globally for inline HTML handlers
+Object.assign(window, {
+    dismissIntro,
+    unmuteIntroIfNeeded,
+    openCompanyModal,
+    closeCompanyModal,
+    copyCompanyEmail,
+    toggleSound,
+    openTutorialModal,
+    goToTutorialStep,
+    prevTutorialStep,
+    nextTutorialStep,
+    finishTutorial,
+    setMachineStyle,
+    setTheme,
+    openMarqueeModal,
+    closeMarqueeModal,
+    saveAndCloseMarqueeModal,
+    setActiveMarqueeField,
+    insertMarqueeEmoji,
+    updateMarqueePreview,
+    toggleAppMode,
+    openSettingsModal,
+    closeSettingsModal,
+    saveAndCloseSettings,
+    addSingleItem,
+    deleteItem,
+    toggleBulkEdit,
+    applyPreset,
+    quickToggleAutoRefill,
+    toggleAutoRefillMode,
+    resetAllPool,
+    clearAllCustomPool,
+    spinGachapon,
+    openDroppedCapsule,
+    crackOpenCapsule,
+    closeRevealModal,
+    handleRevealSecondaryAction,
+    openHistoryModal,
+    closeHistoryModal,
+    setHistorySort,
+    clearHistoryRecords,
+    simulateSuperChat,
+    openYtConfigModal,
+    closeYtConfigModal,
+    toggleYtApiKeyVisibility,
+    handleYtCurrencyChange,
+    handleYtAmountFieldInput,
+    setYtMinAmountPreset,
+    handleYtAllowDuplicateChange,
+    simulateYtCountdownTest,
+    setYtDurationPreset,
+    saveYtConfigInputs,
+    toggleYtLiveConnection,
+    openYtPoolModal,
+    closeYtPoolModal,
+    addManualYtEntry,
+    removeYtPoolItem,
+    clearYtPool,
+    renderYtQueuePreview,
+    closeConfirmModal,
+    executeConfirmAction,
+    closeScreenshotPreviewModal,
+    downloadCurrentScreenshot
+});
+
+function initApp() {
+    loadSavedState();
+    applyMachineAppearance();
+    renderMarqueeBoard();
+    renderChamberCapsules(false);
+    updateUIControls();
+    if (!state.soundEnabled) {
+        document.querySelectorAll('.sound-toggle-btn').forEach((btn) => {
+            btn.querySelector('.sound-on-icon').classList.add('hidden');
+            btn.querySelector('.sound-off-icon').classList.remove('hidden');
+        });
+    }
+    initIntroVideo();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+} else {
+    initApp();
+}

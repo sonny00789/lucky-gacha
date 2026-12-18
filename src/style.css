@@ -1,0 +1,321 @@
+@import "tailwindcss";
+
+body {
+    font-family: 'Inter', 'Noto Sans TC', sans-serif;
+    background-color: #FAF7F0;
+    background-image: 
+        radial-gradient(circle at 14% 18%, rgba(186, 230, 253, 0.45) 0%, transparent 45%),
+        radial-gradient(circle at 86% 82%, rgba(253, 230, 138, 0.35) 0%, transparent 45%),
+        linear-gradient(135deg, #FDFBF7 0%, #F6EFE2 55%, #EEF5FA 100%);
+    color: #132A46;
+    overflow-x: hidden;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* 柔和幾何暗紋層 */
+.y2k-ambient-pattern {
+    background-image: url("data:image/svg+xml,%3Csvg width='120' height='120' viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23132A46' stroke-opacity='0.06' stroke-width='1.5'%3E%3Ccircle cx='30' cy='30' r='10'/%3E%3Cline x1='20' y1='30' x2='40' y2='30'/%3E%3Cpath d='M88 22 L90 28 L96 30 L90 32 L88 38 L86 32 L80 30 L86 28 Z'/%3E%3Crect x='24' y='82' width='12' height='12' rx='3'/%3E%3Ccircle cx='88' cy='88' r='8'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 120px 120px;
+}
+
+/* 3D 玩具模型光影與材質 */
+.toy-3d-shell {
+    background: linear-gradient(180deg, #FFFFFF 0%, #F9FBFD 78%, #EFF4F9 100%);
+    box-shadow: 
+        0 28px 56px -10px rgba(19, 42, 70, 0.28),
+        0 12px 24px -6px rgba(19, 42, 70, 0.16),
+        inset 0 2px 3px rgba(255, 255, 255, 1),
+        inset 0 -3px 6px rgba(148, 163, 184, 0.18),
+        inset 3px 0 6px rgba(255, 255, 255, 0.9),
+        inset -3px 0 6px rgba(203, 213, 225, 0.35);
+}
+
+.toy-3d-cap {
+    transition: background 0.35s ease, box-shadow 0.35s ease;
+}
+
+.toy-3d-body {
+    background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 65%, #E8EEF5 100%);
+    box-shadow: 
+        0 30px 60px -12px rgba(19, 42, 70, 0.30),
+        0 14px 28px -6px rgba(19, 42, 70, 0.18),
+        inset 0 2px 3px rgba(255, 255, 255, 1),
+        inset 0 -8px 14px rgba(148, 163, 184, 0.22);
+}
+
+/* 壓克力玻璃櫥窗 */
+.acrylic-window {
+    background: 
+        radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.95) 0%, rgba(241, 245, 249, 0.6) 55%, rgba(226, 232, 240, 0.75) 100%),
+        linear-gradient(180deg, #F1F5F9 0%, #FFFFFF 48%, #E2E8F0 100%);
+    box-shadow: 
+        inset 0 10px 22px rgba(15, 23, 42, 0.13),
+        inset 0 -10px 18px rgba(15, 23, 42, 0.09),
+        inset 6px 0 12px rgba(15, 23, 42, 0.06),
+        inset -6px 0 12px rgba(15, 23, 42, 0.06),
+        0 1px 0 rgba(255, 255, 255, 1),
+        0 0 0 1.5px rgba(203, 213, 225, 0.85);
+}
+
+.acrylic-glare {
+    background: linear-gradient(
+        116deg,
+        rgba(255,255,255,0) 16%,
+        rgba(255,255,255,0.68) 29%,
+        rgba(255,255,255,0.12) 38%,
+        rgba(255,255,255,0) 44%,
+        rgba(255,255,255,0.42) 52%,
+        rgba(255,255,255,0) 60%
+    );
+    box-shadow:
+        inset 0 2px 1px rgba(255, 255, 255, 0.95),
+        inset 2px 0 2px rgba(255, 255, 255, 0.7),
+        inset -2px 0 2px rgba(255, 255, 255, 0.5);
+    pointer-events: none;
+}
+
+/* 3D 雙色扭蛋球 */
+.gacha-ball-3d {
+    position: relative;
+    border-radius: 9999px;
+    box-shadow: 
+        0 10px 16px -4px rgba(15, 23, 42, 0.28),
+        0 3px 6px -1px rgba(15, 23, 42, 0.16),
+        inset 0 -6px 10px rgba(0, 0, 0, 0.22),
+        inset 0 5px 8px rgba(255, 255, 255, 0.98),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+    overflow: hidden;
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.gacha-ball-3d::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 50%;
+    background: linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(241,245,249,0.92) 78%, rgba(219,234,254,0.88) 100%);
+    border-bottom: 1.5px solid rgba(100, 116, 139, 0.32);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+    z-index: 1;
+}
+
+.gacha-ball-3d::after {
+    content: '';
+    position: absolute;
+    top: 12%;
+    left: 19%;
+    width: 34%;
+    height: 18%;
+    border-radius: 9999px;
+    background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.5) 100%);
+    transform: rotate(-24deg);
+    z-index: 2;
+}
+
+/* 旋鈕立體質感 */
+.dial-bezel {
+    background: linear-gradient(180deg, #E2E8F0 0%, #FFFFFF 100%);
+    box-shadow: 
+        inset 0 3px 6px rgba(15, 23, 42, 0.14),
+        0 2px 4px rgba(255, 255, 255, 0.95);
+}
+
+.dial-ring {
+    background: conic-gradient(from 20deg, #0284C7 0deg 40deg, #0EA5E9 40deg 230deg, #38BDF8 230deg 310deg, #0284C7 310deg 360deg);
+    box-shadow: 
+        0 10px 20px -5px rgba(14, 165, 233, 0.38),
+        inset 0 2px 4px rgba(255, 255, 255, 0.72),
+        inset 0 -4px 7px rgba(3, 105, 161, 0.42);
+    transition: background 0.35s ease, box-shadow 0.35s ease;
+}
+
+.dial-knob-bar {
+    background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 68%, #CBD5E1 100%);
+    box-shadow: 
+        0 8px 14px rgba(15, 23, 42, 0.22),
+        0 2px 4px rgba(15, 23, 42, 0.12),
+        inset 0 2px 2px rgba(255, 255, 255, 1),
+        inset 0 -3px 5px rgba(100, 116, 139, 0.32);
+}
+
+/* 取物口深邃立體凹槽 */
+.chute-pocket {
+    background: 
+        radial-gradient(ellipse at 50% 88%, rgba(148, 163, 184, 0.25) 0%, transparent 65%),
+        linear-gradient(180deg, #0F172A 0%, #1E293B 45%, #334155 82%, #475569 100%);
+    box-shadow: 
+        inset 0 12px 20px rgba(0, 0, 0, 0.65),
+        inset 0 -3px 6px rgba(255, 255, 255, 0.16),
+        0 0 0 2px #E2E8F0,
+        0 3px 0 rgba(255, 255, 255, 1);
+}
+
+.machine-plate-recess {
+    background: linear-gradient(180deg, #F8FAFC 0%, #FFFFFF 100%);
+    box-shadow: 
+        inset 0 1px 2px rgba(15, 23, 42, 0.08),
+        0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.coin-slot-metal {
+    background: linear-gradient(180deg, #CBD5E1 0%, #F8FAFC 50%, #94A3B8 100%);
+    box-shadow: 
+        inset 0 1px 1px rgba(255, 255, 255, 0.9),
+        0 1px 2px rgba(15, 23, 42, 0.18);
+}
+
+/* 復古美式扭蛋機金屬質感 */
+.retro-chrome-pillar {
+    background: linear-gradient(90deg, #94A3B8 0%, #F8FAFC 32%, #CBD5E1 58%, #64748B 85%, #E2E8F0 100%);
+    box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.85), 0 1px 2px rgba(15, 23, 42, 0.25);
+}
+
+.retro-chrome-plate {
+    background: linear-gradient(145deg, #F8FAFC 0%, #CBD5E1 35%, #FFFFFF 55%, #94A3B8 85%, #E2E8F0 100%);
+    box-shadow:
+        0 4px 10px rgba(15, 23, 42, 0.28),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.95),
+        inset 0 -2px 3px rgba(71, 85, 105, 0.45);
+}
+
+.retro-chute-flap {
+    background: linear-gradient(165deg, #FFFFFF 0%, #E2E8F0 38%, #CBD5E1 72%, #94A3B8 100%);
+    box-shadow:
+        0 3px 6px rgba(0, 0, 0, 0.35),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+        inset 0 -2px 3px rgba(71, 85, 105, 0.4);
+}
+
+/* Y2K 復古子視窗模組 */
+.y2k-subwindow {
+    background: #FFFFFF;
+    border: 2.5px solid #132A46;
+    border-radius: 14px;
+    box-shadow: 4px 4px 0px #132A46;
+    overflow: hidden;
+}
+
+.y2k-subwindow-header {
+    padding: 7px 14px;
+    border-bottom: 2.5px solid #132A46;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.capsule-stage-bg {
+    background-color: #F4F8FC;
+    background-image: 
+        radial-gradient(circle at 50% 45%, rgba(255,255,255,0.95) 0%, rgba(224, 242, 254, 0.65) 100%),
+        linear-gradient(to right, rgba(19, 42, 70, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(19, 42, 70, 0.06) 1px, transparent 1px);
+    background-size: 100% 100%, 20px 20px, 20px 20px;
+}
+
+.window-gacha-dots {
+    background-color: #FAF8F4;
+    background-image: url("data:image/svg+xml,%3Csvg width='96' height='96' viewBox='0 0 96 96' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='16' cy='16' r='3.2' fill='%230EA5E9' fill-opacity='0.14'/%3E%3Ccircle cx='64' cy='20' r='2.6' fill='%23E2B87E' fill-opacity='0.22'/%3E%3Ccircle cx='40' cy='46' r='3' fill='%23F43F5E' fill-opacity='0.11'/%3E%3Ccircle cx='84' cy='54' r='2.5' fill='%2310B981' fill-opacity='0.13'/%3E%3Ccircle cx='20' cy='76' r='2.6' fill='%238B5CF6' fill-opacity='0.11'/%3E%3Ccircle cx='66' cy='80' r='3.2' fill='%230EA5E9' fill-opacity='0.12'/%3E%3C/svg%3E");
+    background-size: 96px 96px;
+}
+
+@keyframes machineShake {
+    0%, 100% { transform: translateX(0) rotate(0deg); }
+    20% { transform: translateX(-3px) rotate(-0.7deg); }
+    40% { transform: translateX(3px) rotate(0.7deg); }
+    60% { transform: translateX(-2px) rotate(-0.4deg); }
+    80% { transform: translateX(2px) rotate(0.4deg); }
+}
+.animate-machine-shake {
+    animation: machineShake 0.45s ease-in-out;
+}
+
+@keyframes capsuleMix {
+    0%, 100% { transform: translate(0, 0) rotate(var(--rot)); }
+    30% { transform: translate(var(--dx), -14px) rotate(calc(var(--rot) + 28deg)); }
+    65% { transform: translate(calc(var(--dx) * -0.6), -6px) rotate(calc(var(--rot) - 18deg)); }
+}
+.animate-capsule-mix {
+    animation: capsuleMix 0.65s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes dropInChute {
+    0% {
+        transform: translate(var(--drop-x, 0px), -54px) scale(0.72) rotate(var(--drop-start-rot, -55deg));
+        opacity: 0;
+    }
+    48% {
+        transform: translate(var(--drop-x, 0px), 6px) scale(1.05, 0.94) rotate(calc(var(--drop-end-rot, 0deg) + 14deg));
+        opacity: 1;
+    }
+    64% {
+        transform: translate(calc(var(--drop-x, 0px) - 2px), -7px) scale(0.97, 1.03) rotate(calc(var(--drop-end-rot, 0deg) - 10deg));
+    }
+    78% {
+        transform: translate(calc(var(--drop-x, 0px) + 1.5px), 2px) scale(1.02, 0.98) rotate(calc(var(--drop-end-rot, 0deg) + 6deg));
+    }
+    90% {
+        transform: translate(calc(var(--drop-x, 0px) - 1px), -1.5px) scale(0.99, 1.01) rotate(calc(var(--drop-end-rot, 0deg) - 3deg));
+    }
+    100% {
+        transform: translate(var(--drop-x, 0px), 0px) scale(1) rotate(var(--drop-end-rot, 0deg));
+        opacity: 1;
+    }
+}
+.animate-drop-chute {
+    animation: dropInChute 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes chuteImpactShake {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    30% { transform: translateY(2.5px) rotate(-0.8deg); }
+    60% { transform: translateY(-1px) rotate(0.6deg); }
+    85% { transform: translateY(0.8px) rotate(-0.3deg); }
+}
+.animate-chute-impact {
+    animation: chuteImpactShake 0.32s ease-out;
+}
+
+@keyframes crankSpin360 {
+    0%   { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+.animate-crank-spin {
+    animation: crankSpin360 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes floatPulse {
+    0%, 100% { transform: translateY(0px) scale(1); }
+    50% { transform: translateY(-6px) scale(1.02); }
+}
+.animate-float-capsule {
+    animation: floatPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes confettiBurst {
+    0% {
+        transform: translate(0, 0) rotate(0deg) scale(0.4);
+        opacity: 1;
+    }
+    65% { opacity: 1; }
+    100% {
+        transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(1);
+        opacity: 0;
+    }
+}
+.confetti-piece {
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    pointer-events: none;
+    z-index: 30;
+    animation: confettiBurst 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

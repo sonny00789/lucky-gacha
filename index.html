@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="canonical" href="https://gacha.caeloradigital.com/" />
+    <meta name="theme-color" content="#132A46" />
+
+    <!-- Primary SEO Meta -->
+    <title>幸運扭蛋機 Lucky Gacha｜免費線上抽籤＆YouTube 直播 Super Chat 扭蛋工具</title>
+    <meta
+      name="description"
+      content="曜映數位科技打造！3D 復古質感免費線上扭蛋機，支援自訂抽籤（午餐、運勢、派對抽獎）、YouTube 直播 Super Chat 與超級貼圖自動入蛋抽獎、PNG 紀念卡另存與 Google AI 模式延伸靈感。"
+    />
+    <meta
+      name="keywords"
+      content="幸運扭蛋機, 線上扭蛋機, 免費抽籤工具, 午餐吃什麼, 派對抽獎, YouTube直播抽獎, Super Chat抽獎, 超級貼圖抽獎, VTuber直播工具, 曜映數位科技, Caelora Digital"
+    />
+    <meta name="author" content="曜映數位科技 Caelora Digital" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+
+    <!-- Open Graph / LINE / Facebook / Threads / Discord 預覽卡片 -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_TW" />
+    <meta property="og:site_name" content="幸運扭蛋機 Lucky Gacha" />
+    <meta property="og:title" content="幸運扭蛋機 Lucky Gacha｜免費線上抽籤＆直播抽獎工具" />
+    <meta
+      property="og:description"
+      content="免安裝即開即玩！支援自訂抽籤、經典／復古雙機型配色、YouTube 直播 Super Chat ＆超級貼圖自動入蛋抽獎與紀念卡留存。"
+    />
+    <meta property="og:url" content="https://gacha.caeloradigital.com/" />
+    <meta property="og:image" content="https://gacha.caeloradigital.com/og-cover.png?v=1" />
+    <meta property="og:image:secure_url" content="https://gacha.caeloradigital.com/og-cover.png?v=1" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="幸運扭蛋機 Lucky Gacha — 曜映數位科技免費線上抽籤與 YouTube 直播抽獎工具" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="幸運扭蛋機 Lucky Gacha｜免費線上抽籤＆直播抽獎工具" />
+    <meta
+      name="twitter:description"
+      content="免安裝即開即玩！3D 復古質感扭蛋機，支援自訂抽籤與 YouTube 直播 Super Chat 自動入蛋抽獎！"
+    />
+    <meta name="twitter:image" content="https://gacha.caeloradigital.com/og-cover.png?v=1" />
+    <meta name="twitter:image:alt" content="幸運扭蛋機 Lucky Gacha" />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "幸運扭蛋機 Lucky Gacha",
+        "alternateName": "線上扭蛋機抽籤工具",
+        "url": "https://gacha.caeloradigital.com/",
+        "image": "https://gacha.caeloradigital.com/og-cover.png?v=1",
+        "description": "免安裝 3D 復古質感線上扭蛋機，支援自訂抽籤、YouTube 直播 Super Chat 與超級貼圖自動匯入抽獎、紀念卡另存與 Google AI 模式靈感延伸。",
+        "applicationCategory": "EntertainmentApplication",
+        "operatingSystem": "Web Browser (iOS, Android, Windows, macOS)",
+        "inLanguage": "zh-Hant",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "TWD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "曜映數位科技 Caelora Digital",
+          "email": "contact@caeloradigital.com"
+        }
+      }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-6 relative">
+
+    <!-- 每次開啟網頁進入主頁前的出品公司 LOGO 前導影片（預設有聲，僅保留跳過鈕） -->
+    <div id="introOverlay" onclick="unmuteIntroIfNeeded()" class="fixed inset-0 z-[100] bg-black flex items-center justify-center transition-opacity duration-500 opacity-100">
+        <video
+          id="introVideo"
+          src="/intro-logo.mp4"
+          autoplay
+          playsinline
+          preload="auto"
+          class="w-full h-full object-contain"
+        ></video>
+        <div class="fixed bottom-5 right-5 z-[101] flex items-center gap-2">
+            <button
+              type="button"
+              onclick="event.stopPropagation(); dismissIntro();"
+              class="px-3.5 py-1.5 rounded-lg bg-[#cfad77] hover:bg-white text-black border border-black text-xs font-black shadow-[2px_2px_0_#000] transition-colors cursor-pointer"
+            >
+              跳過 Skip →
+            </button>
+        </div>
+    </div>
+
+    <!-- 背景幾何紋理層與輕量 Y2K 角落裝飾 -->
+    <div class="fixed inset-0 y2k-ambient-pattern pointer-events-none z-0"></div>
+    <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+        <svg class="hidden sm:block absolute top-8 left-10 w-16 h-16 text-[#0EA5E9]/25" viewBox="0 0 64 64" fill="none">
+            <path d="M22 6L24.8 17.2L36 20L24.8 22.8L22 34L19.2 22.8L8 20L19.2 17.2L22 6Z" fill="currentColor"/>
+            <circle cx="48" cy="44" r="7" stroke="#E2B87E" stroke-width="2.5" stroke-opacity="0.55"/>
+            <circle cx="48" cy="44" r="2.5" fill="#132A46" fill-opacity="0.2"/>
+        </svg>
+        <svg class="hidden sm:block absolute bottom-8 right-10 w-20 h-20 text-[#132A46]/15" viewBox="0 0 80 80" fill="none">
+            <circle cx="44" cy="44" r="22" stroke="currentColor" stroke-width="2.5"/>
+            <line x1="22" y1="44" x2="66" y2="44" stroke="currentColor" stroke-width="2.5"/>
+            <path d="M35 32C37 29 41 28 44 28" stroke="#0EA5E9" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M16 18L17.6 22.4L22 24L17.6 25.6L16 30L14.4 25.6L10 24L14.4 22.4L16 18Z" fill="#E2B87E"/>
+        </svg>
+    </div>
+
+    <!-- 主視窗框架 -->
+    <main class="relative z-10 w-full max-w-[820px] md:scale-[1.03] md:origin-center transition-transform bg-white rounded-[24px] border-[3px] border-[#132A46] shadow-[8px_8px_0px_#132A46] overflow-hidden">
+        
+        <!-- 復古視窗頂部標題列 -->
+        <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-3 sm:px-4 py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+            <div class="flex flex-wrap items-center justify-between md:justify-start gap-2.5 min-w-0">
+                <div class="flex items-center justify-between w-full md:w-auto gap-2">
+                    <button
+                      type="button"
+                      onclick="openCompanyModal()"
+                      title="認識曜映數位科技 Caelora Digital"
+                      aria-label="認識曜映數位科技 Caelora Digital"
+                      class="group flex items-center gap-1.5 rounded-md px-1 -ml-1 py-0.5 hover:bg-white/10 active:scale-[0.98] transition-all cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FDE68A]"
+                    >
+                        <svg class="h-6 sm:h-7 w-auto block" viewBox="0 0 280 42" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <g fill="#FFFFFF">
+                                <path d="M21 2 L22.8 6.8 L27.5 8.5 L22.8 10.2 L21 15 L19.2 10.2 L14.5 8.5 L19.2 6.8 Z"/>
+                                <rect x="11.2" y="10.2" width="2.2" height="5.5" rx="1" transform="rotate(-36 11.2 10.2)"/>
+                                <rect x="28.8" y="11.5" width="2.2" height="5.5" rx="1" transform="rotate(36 28.8 11.5)"/>
+                                <rect x="5" y="17.2" width="5.2" height="2" rx="1" transform="rotate(-18 5 17.2)"/>
+                                <rect x="31.5" y="15.5" width="5.2" height="2" rx="1" transform="rotate(18 31.5 15.5)"/>
+                                <path d="M10.5 24 A10.5 10.5 0 0 1 31.5 24 Z"/>
+                                <rect x="2" y="25.5" width="38" height="2.4" rx="1.2"/>
+                                <path d="M10.5 29.2 A10.5 10.5 0 0 0 31.5 29.2 Z"/>
+                            </g>
+                            <path d="M14.2 31.2 L17.6 33.4 L14.2 35.6" stroke="#132A46" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                            <rect x="18.6" y="34.2" width="4.8" height="1.8" rx="0.9" fill="#132A46"/>
+                            <path d="M24.2 34.4 L26.3 31.6 L28.4 34.4" stroke="#132A46" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                            <g font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-weight="900" font-size="20" letter-spacing="1.5">
+                                <text x="48" y="30" fill="#FFFFFF">C</text>
+                                <rect x="63" y="12" width="19" height="22" fill="#FFFFFF"/>
+                                <text x="66.5" y="30" fill="#132A46">A</text>
+                                <text x="85" y="30" fill="#FFFFFF">ELORA D</text>
+                                <rect x="186" y="12" width="16" height="22" fill="#FFFFFF"/>
+                                <text x="188.5" y="30" fill="#132A46">I</text>
+                                <text x="206" y="30" fill="#FFFFFF">GITAL</text>
+                            </g>
+                        </svg>
+                        <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/15 group-hover:bg-[#FDE68A] group-hover:text-[#132A46] text-[9px] font-black text-[#FDE68A] tracking-wider transition-colors">
+                            ABOUT
+                        </span>
+                    </button>
+                    <button onclick="toggleSound()" title="音效開關" class="md:hidden sound-toggle-btn w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors shrink-0">
+                        <svg class="sound-on-icon w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                        </svg>
+                        <svg class="sound-off-icon w-4 h-4 hidden text-white/50" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 右側控制列：導覽 > 切換經典/復古 > 三種顏色樣式 > 桌面版音效開關 -->
+            <div class="flex flex-wrap items-center justify-between md:justify-end gap-2 shrink-0">
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button type="button" onclick="openTutorialModal(0, false)" title="開啟操作導覽" class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full bg-white/12 hover:bg-white/25 border border-white/20 text-[10px] sm:text-[11px] font-black text-white transition-all whitespace-nowrap cursor-pointer">
+                        <span class="w-3.5 h-3.5 rounded-full bg-[#FDE68A] text-[#132A46] flex items-center justify-center text-[9px] font-black leading-none">?</span>
+                        <span>導覽</span>
+                    </button>
+
+                    <div class="relative inline-flex items-center bg-white/12 p-0.5 rounded-full border border-white/15" role="group" aria-label="切換扭蛋機款式">
+                        <button type="button" onclick="setMachineStyle('classic')" id="style-classic-btn" class="px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black transition-all bg-[#FDE68A] text-[#132A46] shadow-xs whitespace-nowrap cursor-pointer">
+                            經典
+                        </button>
+                        <button type="button" onclick="setMachineStyle('retro')" id="style-retro-btn" class="px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black transition-all text-white/80 hover:text-white whitespace-nowrap cursor-pointer">
+                            復古
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 bg-white/12 px-2 py-1 rounded-full border border-white/10">
+                        <button onclick="setTheme('red', true)" id="theme-red" title="經典朱紅" class="theme-btn w-3.5 h-3.5 rounded-full overflow-hidden ring-2 ring-white transition-transform hover:scale-110 cursor-pointer" style="background: linear-gradient(135deg, #EF4444 55%, #FFFFFF 55%);"></button>
+                        <button onclick="setTheme('limeGreen', true)" id="theme-limeGreen" title="抹茶灰綠" class="theme-btn w-3.5 h-3.5 rounded-full overflow-hidden opacity-75 hover:opacity-100 transition-transform hover:scale-110 cursor-pointer" style="background: linear-gradient(135deg, #86BE4B 55%, #CBD5E1 55%);"></button>
+                        <button onclick="setTheme('yellowBlue', true)" id="theme-yellowBlue" title="芥末黃藍" class="theme-btn w-3.5 h-3.5 rounded-full overflow-hidden opacity-75 hover:opacity-100 transition-transform hover:scale-110 cursor-pointer" style="background: linear-gradient(135deg, #F3CA52 52%, #29B6D8 52%);"></button>
+                    </div>
+
+                    <button onclick="toggleSound()" title="音效開關" class="hidden md:flex sound-toggle-btn w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 items-center justify-center text-white transition-colors shrink-0 cursor-pointer">
+                        <svg class="sound-on-icon w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                        </svg>
+                        <svg class="sound-off-icon w-4 h-4 hidden text-white/50" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 內容區 -->
+        <div class="p-4 sm:p-6 window-gacha-dots">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                
+                <!-- 左側：3D 立體扭蛋機 -->
+                <div class="md:col-span-6 flex flex-col items-center justify-center">
+                    <div id="gachaMachine" class="relative w-full max-w-[330px] mx-auto select-none drop-shadow-[0_14px_20px_rgba(19,42,70,0.16)]">
+                        
+                        <!-- 機台頂部立體主題看板 -->
+                        <div class="relative z-20 flex flex-col items-center -mb-1">
+                            <div onclick="openMarqueeModal()" title="點擊更換看板" class="group cursor-pointer w-[68%] h-[48px] rounded-t-xl rounded-b-md bg-white p-[4px] shadow-[0_6px_14px_rgba(19,42,70,0.16)] border border-slate-200/90 transition-transform hover:-translate-y-0.5">
+                                <div id="marqueeBoardInner" class="w-full h-full rounded-[7px] bg-gradient-to-b from-[#132A46] to-[#1E3A5F] relative overflow-hidden flex flex-col items-center justify-center px-2.5 text-center">
+                                    <div class="absolute inset-0 opacity-15 pointer-events-none" style="background-image: repeating-linear-gradient(90deg, transparent, transparent 3px, rgba(255,255,255,0.2) 3px, rgba(255,255,255,0.2) 4px);"></div>
+                                    <div id="marqueeTextDisplay" class="relative z-10 flex flex-col items-center justify-center w-full">
+                                        <span id="marqueeSubTitle" class="text-[8px] font-extrabold tracking-[0.18em] text-[#E2B87E] uppercase leading-none mb-0.5 truncate max-w-full">LUCKY GACHA</span>
+                                        <span id="marqueeMainTitle" class="text-xs font-black tracking-wide text-white truncate max-w-full">今日幸運扭蛋</span>
+                                    </div>
+                                    <div class="absolute inset-0 bg-[#132A46]/85 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1 text-[10px] font-black text-white z-20">
+                                        <svg class="w-3 h-3 text-[#E2B87E]" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+                                        </svg>
+                                        <span>更換看板</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="w-[54%] h-1.5 bg-slate-200 rounded-b-sm shadow-inner"></div>
+                        </div>
+
+                        <!-- 機台頂蓋 -->
+                        <div id="machineTopCap" class="toy-3d-cap h-7 mx-3 rounded-t-3xl bg-gradient-to-b from-[#FF5E5E] via-[#EF4444] to-[#DC2626] shadow-[inset_0_3px_4px_rgba(255,255,255,0.55),0_4px_8px_rgba(0,0,0,0.08)] relative flex items-center justify-center">
+                            <div id="classicCapHighlight" class="w-16 h-1.5 rounded-full bg-white/40"></div>
+                            <div id="retroTopLock" class="hidden w-4 h-4 rounded-full retro-chrome-plate border border-slate-400 flex items-center justify-center">
+                                <div class="w-0.5 h-2 bg-slate-700 rounded-full"></div>
+                            </div>
+                        </div>
+
+                        <!-- 機台上半部：壓克力櫥窗 -->
+                        <div id="machineUpperShell" class="toy-3d-shell bg-white p-3 rounded-t-2xl border-b border-slate-200/80 relative transition-all">
+                            <div id="classicScrewL" class="absolute top-2.5 left-1.5 w-1.5 h-1.5 rounded-full bg-slate-200/80 shadow-inner"></div>
+                            <div id="classicScrewR" class="absolute top-2.5 right-1.5 w-1.5 h-1.5 rounded-full bg-slate-200/80 shadow-inner"></div>
+                            <div id="retroPillarL" class="hidden retro-chrome-pillar absolute inset-y-0 left-0 w-2.5 z-20 border-x border-slate-400/60"></div>
+                            <div id="retroPillarR" class="hidden retro-chrome-pillar absolute inset-y-0 right-0 w-2.5 z-20 border-x border-slate-400/60"></div>
+
+                            <div id="acrylicWindowBox" class="acrylic-window relative h-[184px] rounded-2xl overflow-hidden transition-all">
+                                <div id="retroCenterRod" class="hidden absolute inset-y-0 left-1/2 -translate-x-1/2 w-1.5 bg-gradient-to-r from-slate-300 via-white to-slate-400 opacity-75 pointer-events-none z-0"></div>
+                                <div class="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-slate-300/45 via-slate-200/20 to-transparent pointer-events-none"></div>
+                                <div class="absolute bottom-0 right-5 w-16 h-3 rounded-t-lg bg-slate-300/45 border-t border-x border-white/70 pointer-events-none"></div>
+                                <div id="capsuleChamber" class="absolute inset-0"></div>
+                                <div class="acrylic-glare absolute inset-0 z-10"></div>
+                                <div class="absolute bottom-2.5 left-2.5 bg-white/95 backdrop-blur-xs px-2.5 py-0.5 rounded-md shadow-xs border border-slate-200/70 pointer-events-none z-20 flex items-center gap-1.5">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-[#0EA5E9] shadow-[0_0_4px_#0EA5E9]"></span>
+                                    <span class="text-[10px] font-black text-slate-700">蛋艙 <span class="pool-count-badge">8 顆</span></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 機台腰身連接縫 -->
+                        <div id="machineWaistBand" class="h-2 mx-3.5 bg-gradient-to-b from-slate-300/90 via-slate-200/80 to-slate-100 shadow-inner flex items-center justify-between px-4 transition-all">
+                            <div class="w-10 h-0.5 bg-slate-400/35 rounded-full"></div>
+                            <div class="w-10 h-0.5 bg-slate-400/35 rounded-full"></div>
+                        </div>
+
+                        <!-- 機台下半部：旋鈕與取物口 -->
+                        <div id="machineLowerBody" class="toy-3d-body p-4 rounded-b-3xl relative transition-all">
+                            <div id="retroBodyPillarL" class="hidden retro-chrome-pillar absolute inset-y-0 left-0 w-2.5 z-10 border-x border-slate-400/60"></div>
+                            <div id="retroBodyPillarR" class="hidden retro-chrome-pillar absolute inset-y-0 right-0 w-2.5 z-10 border-x border-slate-400/60"></div>
+
+                            <div class="flex items-center justify-between mb-3 px-1 relative z-20">
+                                <button type="button" id="machineModePlateBtn" onclick="toggleAppMode()" title="點擊切換：自訂抽籤 / YT 直播模式" class="machine-plate-recess px-2.5 py-1.5 rounded-lg border border-[#132A46]/25 hover:border-[#132A46]/60 hover:bg-[#FEF9C3]/60 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer group shadow-[0_1.5px_0_rgba(19,42,70,0.14)]">
+                                    <span id="machineModePlateDot" class="w-1.5 h-1.5 rounded-full bg-[#E2B87E] transition-colors shrink-0"></span>
+                                    <span id="machineModePlateText" class="text-xs font-black tracking-wider text-[#132A46] whitespace-nowrap">自訂模式</span>
+                                    <svg class="w-3 h-3 text-slate-400 group-hover:text-[#132A46] transition-colors shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
+                                    </svg>
+                                </button>
+
+                                <div class="coin-slot-metal p-[3px] rounded-full" title="投幣槽">
+                                    <div class="w-2 h-4 bg-slate-900 rounded-full shadow-inner"></div>
+                                </div>
+
+                                <button onclick="openSettingsModal()" class="bg-gradient-to-b from-[#38BDF8] to-[#0284C7] hover:from-[#0EA5E9] hover:to-[#0369A1] active:scale-95 text-white text-xs font-black px-3.5 py-1.5 rounded-xl shadow-[0_4px_10px_rgba(14,165,233,0.35),inset_0_1px_1px_rgba(255,255,255,0.65)] transition-all flex items-center gap-1 cursor-pointer">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                                    </svg>
+                                    <span>填裝</span>
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-12 gap-2.5 items-center pt-0.5 relative z-20">
+                                <div class="col-span-7 flex flex-col items-center">
+                                    <div id="dialBezelOuter" class="dial-bezel p-1.5 rounded-full transition-all">
+                                        <button id="crankButton" onclick="spinGachapon()" aria-label="轉動旋鈕" class="group relative w-[102px] h-[102px] rounded-full dial-ring p-2 flex items-center justify-center transition-transform active:scale-95 focus:outline-none cursor-pointer">
+                                            <svg id="classicDialArrows" class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 120 120">
+                                                <path id="dialArrowPath" d="M 60 10 A 50 50 0 0 1 107 45" fill="none" stroke="#FDE047" stroke-width="3.5" stroke-linecap="round"/>
+                                                <polygon id="dialArrowHead" points="109,51 101,43 112,40" fill="#FDE047"/>
+                                                <circle id="dialDot1" cx="24" cy="95" r="2.2" fill="#FDE047"/>
+                                                <circle id="dialDot2" cx="32" cy="101" r="2.2" fill="#FDE047"/>
+                                                <circle id="dialDot3" cx="41" cy="105" r="2.2" fill="#FDE047"/>
+                                            </svg>
+
+                                            <div id="dialInnerDisc" class="w-full h-full rounded-full bg-gradient-to-b from-white via-slate-50 to-slate-200/80 shadow-[inset_0_3px_6px_rgba(15,23,42,0.12)] flex items-center justify-center relative">
+                                                <div class="w-[78px] h-[78px] rounded-full border border-slate-200/80 flex items-center justify-center">
+                                                    <div id="crankHandle" class="dial-knob-bar w-[76px] h-[28px] rounded-full flex items-center justify-center border border-white will-change-transform">
+                                                        <div class="w-9 h-1.5 rounded-full bg-gradient-to-b from-slate-200 to-slate-100 shadow-inner"></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </button>
+                                    </div>
+                                    <span id="crankLabelTag" class="mt-2 text-[11px] font-extrabold text-slate-600 bg-white px-2.5 py-0.5 rounded-md shadow-xs border border-slate-200/80">轉動把手</span>
+                                </div>
+
+                                <div class="col-span-5 flex flex-col items-center pt-5">
+                                    <div id="chuteSlot" onclick="openDroppedCapsule()" class="chute-pocket relative w-full h-[92px] rounded-2xl flex items-center justify-center overflow-hidden cursor-pointer group">
+                                        <div class="absolute inset-x-2 bottom-1.5 h-5 rounded-b-xl bg-gradient-to-t from-slate-400/25 to-transparent pointer-events-none"></div>
+                                        <span id="chuteEmptyHint" class="text-[10px] font-bold text-slate-400/75 tracking-wider pointer-events-none">取物口</span>
+                                        
+                                        <div id="droppedCapsule" class="hidden relative z-10 w-[56px] h-[56px] gacha-ball-3d cursor-pointer transition-transform" title="點擊開啟扭蛋">
+                                            <span class="absolute -top-1 -right-1 z-20 flex h-3.5 w-3.5">
+                                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75"></span>
+                                                <span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-amber-400 border-2 border-white"></span>
+                                            </span>
+                                        </div>
+
+                                        <div id="classicChuteFlap" class="absolute inset-x-0 top-0 h-[54%] bg-gradient-to-b from-white/25 via-white/10 to-white/5 border-b-[1.5px] border-white/30 shadow-[0_2px_4px_rgba(0,0,0,0.25)] pointer-events-none z-20 transition-all duration-300 ease-out origin-top"></div>
+
+                                        <div id="retroChuteFlap" class="hidden retro-chute-flap absolute inset-0 rounded-xl flex flex-col items-center justify-center pointer-events-none z-20 transition-all duration-300 origin-top">
+                                            <svg class="w-8 h-8 text-slate-500/80 drop-shadow-[0_1px_0_rgba(255,255,255,0.9)]" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 7l6 6 6-6M6 13l6 6 6-6"/>
+                                            </svg>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 機台底座 -->
+                        <div id="machineBottomBase" class="toy-3d-cap h-4 mx-3 rounded-b-2xl bg-gradient-to-b from-[#EF4444] to-[#B91C1C] shadow-[0_18px_32px_-4px_rgba(15,23,42,0.34),inset_0_1px_1px_rgba(255,255,255,0.35)]"></div>
+                        <div class="flex justify-between px-9 -mt-0.5 relative z-10">
+                            <div class="w-8 h-2.5 bg-gradient-to-b from-slate-200 to-slate-400 rounded-b-md shadow-[0_6px_10px_rgba(15,23,42,0.3)] border-b border-slate-500/30"></div>
+                            <div class="w-8 h-2.5 bg-gradient-to-b from-slate-200 to-slate-400 rounded-b-md shadow-[0_6px_10px_rgba(15,23,42,0.3)] border-b border-slate-500/30"></div>
+                        </div>
+                        <div class="w-[82%] h-3.5 mx-auto -mt-1 bg-[#132A46]/22 rounded-full blur-md pointer-events-none"></div>
+                    </div>
+                </div>
+
+                <!-- 右側：模式切換、蛋艙內容與最近紀錄 -->
+                <div class="md:col-span-6 min-w-0 flex flex-col gap-3.5 pr-1">
+                    
+                    <!-- 區塊 0：YT 直播限時倒數電子儀表板（不限時隱藏） -->
+                    <div id="ytCountdownDashboard" class="hidden y2k-subwindow bg-white p-[4px]">
+                        <div class="w-full rounded-[9px] bg-gradient-to-b from-[#132A46] to-[#1E3A5F] relative overflow-hidden px-4 py-2.5 flex items-center justify-between gap-3">
+                            <div class="absolute inset-0 opacity-15 pointer-events-none" style="background-image: repeating-linear-gradient(90deg, transparent, transparent 3px, rgba(255,255,255,0.2) 3px, rgba(255,255,255,0.2) 4px);"></div>
+                            <div class="relative z-10 flex flex-col min-w-0">
+                                <span id="ytDashboardSubTitle" class="text-[9px] font-extrabold tracking-[0.18em] text-[#E2B87E] uppercase leading-none mb-1 flex items-center gap-1.5">
+                                    <span id="ytDashboardDot" class="w-2 h-2 rounded-full bg-[#10B981] animate-pulse shrink-0"></span>
+                                    <span>LIVE COUNTDOWN</span>
+                                </span>
+                                <span id="ytDashboardStatusLabel" class="text-xs font-black tracking-wide text-white truncate">限時串接倒數中</span>
+                            </div>
+                            <div id="ytDashboardTimeDisplay" class="relative z-10 font-mono text-2xl sm:text-[26px] font-black tracking-widest text-[#FDE68A] tabular-nums leading-none drop-shadow-[0_0_8px_rgba(253,230,138,0.45)] shrink-0">
+                                00:00:00
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 區塊 1：模式狀態與快捷開關 -->
+                    <div class="y2k-subwindow p-3.5 bg-white relative">
+                        <div id="normalModeControlRow" class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span id="modeCapsuleIcon" class="w-6 h-6 rounded-lg bg-[#E0F2FE] border-[1.5px] border-[#132A46] shadow-[0_1.5px_0_rgba(19,42,70,0.18)] flex items-center justify-center shrink-0 transition-colors">
+                                    <svg class="w-3.5 h-3.5 text-[#0284C7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                                        <circle cx="12" cy="12" r="9" fill="#FFFFFF"/>
+                                        <path d="M3 12a9 9 0 0 0 18 0Z" fill="#38BDF8"/>
+                                        <line x1="3" y1="12" x2="21" y2="12" stroke="#132A46" stroke-width="2.2"/>
+                                        <circle cx="12" cy="12" r="9" stroke="#132A46" stroke-width="2.2"/>
+                                    </svg>
+                                </span>
+                                <div class="flex flex-col min-w-0">
+                                    <span id="modeBadgeText" class="text-xs font-black text-[#132A46] truncate">一般模式・轉出不放回</span>
+                                    <span class="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                                        <kbd class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-[9px] font-black text-slate-500">Space</kbd>
+                                        <span>可快速轉動</span>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <button type="button" id="quickAutoRefillBtn" onclick="quickToggleAutoRefill()" aria-pressed="false" title="切換無限填裝模式" class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FAF4EA] hover:bg-[#FDE68A]/70 border-[1.5px] border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.16)] active:translate-y-0.5 transition-all cursor-pointer">
+                                <svg id="quickRefillInfinityIcon" class="w-3.5 h-3.5 text-slate-400 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/>
+                                </svg>
+                                <span class="text-[11px] font-black text-[#132A46]">無限填裝</span>
+                                <span id="quickRefillPill" class="w-7 h-4 rounded-full bg-slate-300 p-0.5 flex items-center transition-colors">
+                                    <span id="quickRefillDot" class="w-3 h-3 rounded-full bg-white shadow-xs transition-transform translate-x-0"></span>
+                                </span>
+                            </button>
+                        </div>
+
+                        <div id="ytModeControlRow" class="hidden flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="w-6 h-6 rounded-lg bg-[#FEE2E2] border-[1.5px] border-[#132A46] shadow-[0_1.5px_0_rgba(19,42,70,0.18)] flex items-center justify-center shrink-0">
+                                    <svg class="w-3.5 h-3.5 text-[#DC2626]" viewBox="0 0 24 24" fill="currentColor">
+                                        <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                                    </svg>
+                                </span>
+                                <div class="flex flex-col min-w-0">
+                                    <div class="flex items-center gap-1.5">
+                                        <span id="ytLiveStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                                        <span id="ytLiveStatusText" class="text-xs font-black text-[#132A46] truncate">YT 直播待機中</span>
+                                    </div>
+                                    <span class="text-[10px] font-bold text-slate-500 truncate">自動匯入直播間 Super Chat / 超級貼圖</span>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" onclick="simulateSuperChat()" title="模擬收到一筆 Super Chat" class="px-2 py-1 rounded-lg bg-[#FDE68A] hover:bg-[#FCD34D] active:translate-y-0.5 border-[1.5px] border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.16)] text-[11px] font-black text-[#132A46] transition-all cursor-pointer">
+                                    + 模擬 SC
+                                </button>
+                                <button type="button" onclick="openYtConfigModal()" class="px-2.5 py-1 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 border-[1.5px] border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.18)] text-[11px] font-black text-white transition-all cursor-pointer">
+                                    串接直播
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 區塊 2：蛋艙內容 -->
+                    <div class="y2k-subwindow">
+                        <div class="y2k-subwindow-header bg-[#DBEAFE] text-[#132A46]">
+                            <div class="flex items-center gap-2">
+                                <span id="poolHeaderTitle">蛋艙內容</span>
+                                <span class="pool-count-badge px-2 py-0.5 rounded-full text-[11px] font-black bg-white text-[#132A46] border border-[#132A46]">8 顆</span>
+                            </div>
+                            <button id="poolEditBtn" onclick="openSettingsModal()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FDE68A] text-[#132A46] border border-[#132A46] text-xs font-black transition-colors cursor-pointer">編輯</button>
+                        </div>
+                        <div class="p-3 bg-white">
+                            <div id="desktopPreviewTags" class="flex flex-wrap gap-1.5 max-h-[124px] overflow-y-auto pr-1"></div>
+                        </div>
+                    </div>
+
+                    <!-- 區塊 3：最近轉出紀錄 -->
+                    <div class="y2k-subwindow">
+                        <div class="y2k-subwindow-header bg-[#FAF4EA] text-[#132A46]">
+                            <div class="flex items-center gap-1.5">
+                                <svg class="w-3.5 h-3.5 text-[#D97706]" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
+                                </svg>
+                                <span>最近轉出</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span id="recentCountLabel" class="text-[11px] font-bold text-slate-500">尚無紀錄</span>
+                                <button type="button" onclick="openHistoryModal()" title="展開觀看紀錄" class="px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] active:translate-y-0.5 border border-[#132A46] text-[11px] font-black text-[#132A46] transition-colors inline-flex items-center gap-1 cursor-pointer">
+                                    <svg class="w-3 h-3 text-[#132A46]" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/>
+                                    </svg>
+                                    <span>展開</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="recentHistoryList" class="px-3.5 py-2.5 bg-white flex items-center gap-2 overflow-x-auto no-scrollbar min-h-[42px]">
+                            <span class="text-xs font-bold text-slate-400">轉出扭蛋後會顯示在這裡</span>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 彈窗 0：曜映數位科技 公司介紹視窗 -->
+    <div id="companyModal" onclick="closeCompanyModal()" class="fixed inset-0 z-[58] hidden items-center justify-center p-4 bg-[#132A46]/65 backdrop-blur-[2px]">
+        <div onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="關於曜映數位科技" class="bg-white w-full max-w-[360px] md:max-w-[520px] max-h-[90dvh] rounded-[20px] border-[2.5px] border-[#132A46] shadow-[6px_6px_0px_#132A46] flex flex-col overflow-hidden">
+            <div class="bg-[#132A46] border-b-2 border-[#132A46] px-4 py-2 flex items-center justify-between shrink-0">
+                <span class="font-mono text-[11px] text-[#E2B87E] font-bold tracking-wider">ABOUT_CAELORA.EXE</span>
+                <button type="button" onclick="closeCompanyModal()" class="w-5 h-5 bg-[#E2B87E] border border-[#132A46] rounded-[3px] flex items-center justify-center text-[#132A46] text-xs font-black hover:bg-white transition-colors cursor-pointer" aria-label="關閉公司介紹視窗">×</button>
+            </div>
+
+            <div class="overflow-y-auto no-scrollbar">
+                <div class="bg-[#FAF4EA] px-5 py-4 border-b-2 border-[#132A46]">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-12 h-12 rounded-xl bg-[#132A46] border-2 border-[#132A46] flex items-center justify-center shrink-0 shadow-[2px_2px_0_#132A46]">
+                            <svg viewBox="0 0 116 116" class="w-8 h-8" aria-hidden="true">
+                                <g fill="#ffffff">
+                                    <path d="M58 6 L63 17 L74 22 L63 27 L58 38 L53 27 L42 22 L53 17 Z" />
+                                    <rect x="27" y="25" width="7" height="17" transform="rotate(-38 30.5 33.5)" />
+                                    <rect x="14" y="45" width="16" height="7" transform="rotate(-18 22 48.5)" />
+                                    <rect x="82" y="25" width="7" height="17" transform="rotate(38 85.5 33.5)" />
+                                    <rect x="86" y="45" width="16" height="7" transform="rotate(18 94 48.5)" />
+                                    <path d="M31 70 A27 27 0 0 1 85 70 Z" />
+                                    <rect x="4" y="75" width="108" height="5" />
+                                    <path fill-rule="evenodd" d="M31 85 H85 A27 27 0 0 1 31 85 Z M40 90 L52 96 L40 102 L38 99 L46 96 L38 93 Z M52 103 H64 V107 H52 Z M66 98 L73 89 L80 98 L77 100 L73 94 L69 100 Z" />
+                                </g>
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-[19px] font-black text-[#132A46] leading-tight tracking-tight">曜映數位科技</h3>
+                            <p class="text-[11px] font-black text-[#0284C7] tracking-[0.06em] mt-0.5">AI Design × Game Product</p>
+                        </div>
+                    </div>
+                    <p class="text-[13px] font-bold text-[#132A46]/80 leading-[1.65] mt-3">
+                        以 AI 協作貫穿玩法設計、視覺資產與互動體驗，將原創遊戲構想高效轉化為風格統一、可實機驗證的完整產品。
+                    </p>
+                </div>
+
+                <div class="bg-white px-5 py-3.5">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <span class="text-[10px] font-black text-[#132A46]/70 tracking-[0.14em] uppercase">作品方向</span>
+                        <span class="text-[10px] font-mono font-bold text-slate-400">02 WORKS</span>
+                    </div>
+
+                    <div class="divide-y divide-[#132A46]/15">
+                        <div class="pb-3.5 flex items-start gap-3">
+                            <div class="w-7 h-7 rounded-lg bg-[#FAF4EA] border border-[#132A46]/25 flex items-center justify-center shrink-0 mt-0.5 text-[#132A46]">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="9"/>
+                                    <circle cx="12" cy="12" r="2.5"/>
+                                </svg>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <h4 class="text-[13.5px] font-black text-[#132A46] leading-snug">派對與品牌互動輕遊戲</h4>
+                                    <a href="https://gts.caeloradigital.com/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 px-2.5 py-0.5 bg-[#132A46] hover:bg-[#0284C7] text-white rounded-full text-[11px] font-black transition-colors shrink-0">
+                                        <span>gts.caeloradigital.com ↗</span>
+                                    </a>
+                                </div>
+                                <p class="text-[12px] font-medium text-slate-600 mt-1 leading-[1.6]">
+                                    免安裝網頁小遊戲與品牌聯名互動企劃，如《猜歌大挑戰 • 派對同樂版》與社群互動體驗。
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="pt-3.5 flex items-start gap-3">
+                            <div class="w-7 h-7 rounded-lg bg-[#132A46] border border-[#132A46] flex items-center justify-center shrink-0 mt-0.5 text-[#E2B87E]">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="9"/>
+                                    <line x1="3" y1="12" x2="21" y2="12"/>
+                                    <circle cx="12" cy="12" r="2.5" fill="currentColor"/>
+                                </svg>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <h4 class="text-[13.5px] font-black text-[#132A46] leading-snug">幸運扭蛋機｜線上抽籤＆直播互動</h4>
+                                    <span class="text-[10px] font-black text-[#132A46] bg-[#FAF4EA] border border-[#132A46]/25 px-2 py-0.5 rounded-full">
+                                        目前使用中
+                                    </span>
+                                </div>
+                                <p class="text-[12px] font-medium text-slate-600 mt-1 leading-[1.6]">
+                                    免安裝 3D 實體手感線上扭蛋機！支援自訂題庫、聚會抽籤、YouTube 直播 Super Chat 即時互動抽獎與精美紀念卡截圖。
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-[#FAF4EA] border-t-2 border-[#132A46] px-5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div class="text-[11px] font-black text-[#132A46]/80">品牌聯名 / 遊戲化合作 / 聯繫我們</div>
+                    <div class="flex items-center gap-2">
+                        <a href="mailto:contact@caeloradigital.com" class="text-xs font-black text-[#132A46] hover:text-[#0284C7] underline decoration-[#E2B87E] decoration-2 underline-offset-4 transition-colors">
+                            contact@caeloradigital.com
+                        </a>
+                        <button type="button" id="copyCompanyEmailBtn" onclick="copyCompanyEmail()" class="px-2.5 py-1 bg-[#132A46] hover:bg-[#0284C7] text-white border border-[#132A46] rounded-md text-[11px] font-black shrink-0 transition-colors cursor-pointer">
+                            複製
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 1：扭蛋開啟結果視窗 -->
+    <div id="revealModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/60 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-[400px] rounded-[22px] shadow-[6px_6px_0px_#132A46] flex flex-col max-h-[92dvh] border-[2.5px] border-[#132A46] overflow-hidden">
+            <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8]"></span>
+                    <span id="revealStatusBadge" class="text-xs font-black tracking-wide">獲得一顆扭蛋</span>
+                </div>
+                <button onclick="closeRevealModal()" class="w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
+            </div>
+
+            <div id="capsuleStage" onclick="if (!window.__gachaState?.isCapsuleOpened) crackOpenCapsule()" class="capsule-stage-bg relative min-h-[250px] p-5 flex flex-col items-center justify-center overflow-hidden cursor-pointer">
+                <div id="interactiveCapsule" class="relative w-[144px] h-[144px] cursor-pointer animate-float-capsule select-none z-10 drop-shadow-[0_14px_22px_rgba(19,42,70,0.26)]">
+                    <div id="capsuleTopHalf" class="pointer-events-none absolute inset-x-0 top-0 h-[72px] rounded-t-full bg-gradient-to-b from-white via-slate-50/95 to-blue-100/85 border-b-[1.5px] border-slate-400/35 shadow-[inset_0_6px_12px_rgba(255,255,255,0.98),inset_0_0_0_1px_rgba(255,255,255,0.6),0_1px_0_rgba(255,255,255,0.85)] transition-all duration-500 ease-out flex items-center justify-center">
+                        <div class="w-12 h-4 rounded-full bg-white/95 -rotate-24 -translate-x-5 -translate-y-2.5 blur-[0.3px]"></div>
+                    </div>
+                    <div id="capsuleBottomHalf" class="pointer-events-none absolute inset-x-0 bottom-0 h-[72px] rounded-b-full shadow-[inset_0_-10px_16px_rgba(0,0,0,0.22),inset_0_2px_4px_rgba(255,255,255,0.35),inset_0_0_0_1px_rgba(255,255,255,0.25)] transition-all duration-500 ease-out"></div>
+                </div>
+
+                <div id="fortunePaperCard" onclick="event.stopPropagation()" class="absolute inset-x-5 bg-white rounded-2xl border-[2.5px] border-[#132A46] shadow-[4px_4px_0px_#132A46] p-4 sm:p-5 text-center transform scale-50 opacity-0 pointer-events-none transition-all duration-300 z-20 cursor-default">
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E0F2FE] border border-[#132A46] text-[10px] font-black text-[#132A46] mb-2">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#0284C7]"></span>
+                        <span id="paperCategoryBadge">扭蛋內容</span>
+                    </div>
+                    <div id="drawnAmountSubBadge" class="hidden mb-1.5">
+                        <span class="inline-block px-2.5 py-0.5 rounded-md bg-[#FDE68A] border border-[#132A46] text-xs font-black text-[#132A46]"></span>
+                    </div>
+                    <div id="drawnResultText" class="text-lg sm:text-xl font-black text-[#132A46] leading-snug break-words my-1">
+                        日式厚切豬排丼
+                    </div>
+                    <div class="mt-2.5 pt-2 border-t border-dashed border-slate-300 flex items-center justify-center gap-1.5 text-[10px] font-bold text-slate-400">
+                        <span>轉出時間</span>
+                        <span id="drawnTimestamp">12:00:00</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="extendedContentPanel" class="hidden px-4 py-3 bg-[#FAF4EA] border-t-2 border-[#132A46] max-h-[210px] overflow-y-auto">
+                <div id="extendedPanelHeader" class="flex items-center justify-between mb-2">
+                    <span id="extendedPanelTitle" class="inline-flex items-center gap-1.5 text-xs font-black text-[#132A46]">
+                        <span class="w-2 h-2 rounded-full bg-[#0284C7]"></span>
+                        <span>延伸靈感推薦</span>
+                    </span>
+                    <span id="extendedPanelHint" class="text-[10px] font-black text-[#0284C7]"></span>
+                </div>
+                <div id="extendedContentList" class="space-y-1.5"></div>
+            </div>
+
+            <div class="p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 shrink-0">
+                <button id="tapToOpenHint" type="button" onclick="crackOpenCapsule()" class="w-full py-2.5 px-4 rounded-xl bg-[#FDE68A] hover:bg-[#FCD34D] active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.2)] transition-all cursor-pointer">
+                    點擊扭蛋打開驚喜
+                </button>
+                <div id="revealActions" class="hidden items-center gap-2.5">
+                    <button type="button" id="extendContentBtn" onclick="handleRevealSecondaryAction()" class="flex-1 py-2.5 px-3 rounded-xl bg-[#FAF4EA] hover:bg-[#FDE68A] active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.18)] transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                        <svg id="extendBtnIcon" class="w-4 h-4 text-[#0284C7] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2L12 1Z"/>
+                        </svg>
+                        <span id="extendBtnText">Google AI 延伸</span>
+                    </button>
+                    <button type="button" onclick="closeRevealModal()" class="flex-1 py-2.5 px-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer">
+                        繼續扭蛋
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 2：頂部主題看板獨立設定視窗 -->
+    <div id="marqueeModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/60 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-[390px] rounded-[20px] shadow-[6px_6px_0px_#132A46] flex flex-col max-h-[90dvh] border-[2.5px] border-[#132A46] overflow-hidden">
+            <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#E2B87E]"></span>
+                    <span class="text-xs font-black tracking-wide">主題看板設定</span>
+                </div>
+                <button onclick="closeMarqueeModal()" class="w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
+            </div>
+
+            <div class="p-4 sm:p-5 space-y-3.5 overflow-y-auto">
+                <div class="p-3 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] flex flex-col items-center">
+                    <span class="text-[10px] font-black text-slate-400 mb-1.5">看板即時預覽</span>
+                    <div class="w-[210px] h-[48px] rounded-t-xl rounded-b-md bg-white p-[4px] shadow-md border border-slate-200">
+                        <div class="w-full h-full rounded-[7px] bg-gradient-to-b from-[#132A46] to-[#1E3A5F] flex flex-col items-center justify-center px-2.5 text-center">
+                            <span id="modalMarqueeSubPreview" class="text-[8px] font-extrabold tracking-[0.18em] text-[#E2B87E] uppercase leading-none mb-0.5 truncate max-w-full">LUCKY GACHA</span>
+                            <span id="modalMarqueeMainPreview" class="text-xs font-black tracking-wide text-white truncate max-w-full">今日幸運扭蛋</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-black text-[#132A46] mb-1">看板頂部副標（英文或短標語）</label>
+                    <input id="marqueeSubInput" type="text" maxlength="24" onfocus="setActiveMarqueeField('sub')" oninput="updateMarqueePreview()" placeholder="LUCKY GACHA" class="w-full px-3 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-black text-[#132A46]">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-black text-[#132A46] mb-1">看板主標題</label>
+                    <input id="marqueeMainInput" type="text" maxlength="18" onfocus="setActiveMarqueeField('main')" oninput="updateMarqueePreview()" placeholder="今日幸運扭蛋" class="w-full px-3 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-sm font-black text-[#132A46]">
+                </div>
+
+                <div>
+                    <span class="block text-[11px] font-black text-slate-500 mb-1.5">點擊加入裝飾圖示：</span>
+                    <div class="grid grid-cols-8 gap-1.5 bg-[#FAF4EA] p-2 rounded-xl border border-[#132A46]/30">
+                        <button type="button" onclick="insertMarqueeEmoji('✨')" class="h-7 rounded-lg bg-white hover:bg-[#FDE68A] border border-slate-200 text-sm flex items-center justify-center cursor-pointer">✨</button>
+                        <button type="button" onclick="insertMarqueeEmoji('🎉')" class="h-7 rounded-lg bg-white hover:bg-[#FDE68A] border border-slate-200 text-sm flex items-center justify-center cursor-pointer">🎉</button>
+                        <button type="button" onclick="insertMarqueeEmoji('🍀')" class="h-7 rounded-lg bg-white hover:bg-[#FDE68A] border border-slate-200 text-sm flex items-center justify-center cursor-pointer">🍀</button>
+                        <button type="button" onclick="insertMarqueeEmoji('🍜')" class="h-7 rounded-lg bg-white hover:bg-[#FDE68A] border border-slate-200 text-sm flex items-center justify-center cursor-pointer">🍜</button>
+                        <button type="button" onclick="insertMarqueeEmoji('🎁')" class="h-7 rounded-lg bg-white hover:bg-[#FDE68A] border border-slate-200 text-sm flex items-center justify-center cursor-pointer">🎁</button>
+                        <button type="button" onclick="insertMarqueeEmoji('🔥')" class="h-7 rounded-lg bg-white hover:bg-[#FDE68A] border border-slate-200 text-sm flex items-center justify-center cursor-pointer">🔥</button>
+                        <button type="button" onclick="insertMarqueeEmoji('💖')" class="h-7 rounded-lg bg-white hover:bg-[#FDE68A] border border-slate-200 text-sm flex items-center justify-center cursor-pointer">💖</button>
+                        <button type="button" onclick="insertMarqueeEmoji('🎮')" class="h-7 rounded-lg bg-white hover:bg-[#FDE68A] border border-slate-200 text-sm flex items-center justify-center cursor-pointer">🎮</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 shrink-0">
+                <button onclick="saveAndCloseMarqueeModal()" class="w-full py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer">
+                    完成看板設定
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 3：扭蛋填裝內容設定視窗 -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/60 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-[440px] rounded-[20px] shadow-[6px_6px_0px_#132A46] flex flex-col max-h-[90dvh] border-[2.5px] border-[#132A46] overflow-hidden">
+            <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8]"></span>
+                    <span class="text-xs font-black tracking-wide">扭蛋填裝設定</span>
+                    <span id="modalItemCount" class="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-black text-[#FDE68A]">8 顆</span>
+                </div>
+                <button onclick="closeSettingsModal()" class="w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
+            </div>
+
+            <div class="p-4 sm:p-5 flex-1 overflow-y-auto space-y-3.5">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-black text-[#132A46]">快速範本：</span>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="applyPreset('lunch')" class="px-2.5 py-1 rounded-lg bg-[#FAF4EA] hover:bg-[#FDE68A] border border-[#132A46] text-xs font-black text-[#132A46] transition-colors cursor-pointer">午餐吃什麼</button>
+                        <button type="button" onclick="applyPreset('fortune')" class="px-2.5 py-1 rounded-lg bg-[#FAF4EA] hover:bg-[#FDE68A] border border-[#132A46] text-xs font-black text-[#132A46] transition-colors cursor-pointer">今日運勢</button>
+                        <button type="button" onclick="applyPreset('prize')" class="px-2.5 py-1 rounded-lg bg-[#FAF4EA] hover:bg-[#FDE68A] border border-[#132A46] text-xs font-black text-[#132A46] transition-colors cursor-pointer">派對抽獎</button>
+                    </div>
+                </div>
+
+                <form onsubmit="addSingleItem(event)" class="flex gap-2">
+                    <input id="newItemInput" type="text" placeholder="輸入新的扭蛋內容..." class="flex-1 px-3 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-sm font-bold text-[#132A46]">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-[#FDE68A] hover:bg-[#FCD34D] active:translate-y-0.5 text-[#132A46] font-black text-xs border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.18)] transition-all shrink-0 cursor-pointer">
+                        新增
+                    </button>
+                </form>
+
+                <div class="flex items-center justify-between pt-1">
+                    <span class="text-xs font-black text-slate-500">蛋艙項目清單</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="clearAllCustomPool()" class="text-xs font-black text-[#DC2626] hover:underline cursor-pointer">清空全部</button>
+                        <button type="button" onclick="resetAllPool()" class="text-xs font-black text-[#0284C7] hover:underline cursor-pointer">補滿全部</button>
+                        <button type="button" id="bulkToggleBtn" onclick="toggleBulkEdit()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#E0F2FE] border border-[#132A46] text-xs font-black text-[#132A46] transition-colors cursor-pointer">批量編輯</button>
+                    </div>
+                </div>
+
+                <div id="itemListContainer" class="max-h-[190px] overflow-y-auto space-y-1.5 pr-1"></div>
+
+                <div id="bulkEditContainer" class="hidden flex-col gap-1.5">
+                    <textarea id="bulkTextarea" rows="6" placeholder="每行輸入一個選項..." class="w-full p-3 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-sm font-bold text-[#132A46]"></textarea>
+                    <span class="text-[11px] font-bold text-slate-400">提示：一行代表一顆扭蛋內容</span>
+                </div>
+
+                <div class="p-3 rounded-xl bg-[#E0F2FE]/55 border border-[#132A46] space-y-2">
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-xs font-black text-[#132A46]">無限填裝模式（轉出後自動放回）</span>
+                        <input type="checkbox" id="autoRefillCheckbox" onchange="toggleAutoRefillMode()" class="w-4 h-4 accent-[#0284C7] cursor-pointer">
+                    </label>
+                    <div class="text-[11px] font-bold text-slate-500 truncate">
+                        已轉出紀錄：<span id="historySummaryText" class="text-[#132A46]">無</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 shrink-0">
+                <button onclick="saveAndCloseSettings()" class="w-full py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer">
+                    完成設定
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 4：最近轉出紀錄條列展開視窗 -->
+    <div id="historyModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/60 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-[420px] rounded-[20px] shadow-[6px_6px_0px_#132A46] flex flex-col max-h-[88dvh] border-[2.5px] border-[#132A46] overflow-hidden">
+            <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#FDE68A]"></span>
+                    <span class="text-xs font-black tracking-wide">轉出紀錄清單</span>
+                    <span id="historyModalCountBadge" class="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-black text-[#FDE68A]">0 顆</span>
+                </div>
+                <button onclick="closeHistoryModal()" class="w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
+            </div>
+
+            <div class="px-4 py-2.5 bg-[#FAF4EA] border-b border-[#132A46]/20 flex items-center justify-between gap-2 shrink-0">
+                <div class="inline-flex items-center bg-white p-0.5 rounded-lg border border-[#132A46]">
+                    <button type="button" id="sortNewestBtn" onclick="setHistorySort('newest')" class="px-2.5 py-1 rounded-md text-xs font-black transition-all bg-[#132A46] text-white cursor-pointer">新到舊</button>
+                    <button type="button" id="sortOldestBtn" onclick="setHistorySort('oldest')" class="px-2.5 py-1 rounded-md text-xs font-black transition-all text-[#132A46] hover:bg-[#E0F2FE]/60 cursor-pointer">舊到新</button>
+                </div>
+                <button type="button" onclick="clearHistoryRecords()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FEE2E2] text-[#DC2626] border border-[#132A46] text-xs font-black transition-colors cursor-pointer">
+                    清空紀錄
+                </button>
+            </div>
+
+            <div id="historyModalList" class="p-4 flex-1 overflow-y-auto space-y-2 min-h-[200px]"></div>
+
+            <div class="p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 shrink-0">
+                <button onclick="closeHistoryModal()" class="w-full py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer">
+                    關閉視窗
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 5：YouTube 直播 Super Chat 串接設定視窗 -->
+    <div id="ytConfigModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/60 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-[450px] rounded-[20px] shadow-[6px_6px_0px_#132A46] flex flex-col max-h-[90dvh] border-[2.5px] border-[#132A46] overflow-hidden">
+            
+            <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#F43F5E]"></span>
+                    <span class="text-xs font-black tracking-wide">YouTube 直播 Super Chat 串接</span>
+                </div>
+                <button type="button" onclick="closeYtConfigModal()" class="w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
+            </div>
+
+            <div class="p-4 sm:p-5 flex-1 overflow-y-auto space-y-3.5">
+                <div class="p-3 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] flex items-center gap-2.5">
+                    <span id="ytModalConnDot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+                    <div class="min-w-0">
+                        <div id="ytModalConnTitle" class="text-xs font-black text-[#132A46] truncate">尚未連線 YT 直播間</div>
+                        <div id="ytModalConnSub" class="text-[10px] font-bold text-slate-500 truncate">輸入直播網址與 API Key 即可自動抓取 Super Chat 與超級貼圖</div>
+                    </div>
+                </div>
+
+                <div class="space-y-2.5">
+                    <div>
+                        <label for="ytVideoInput" class="block text-xs font-black text-[#132A46] mb-1">YouTube 直播網址或影片 ID</label>
+                        <input id="ytVideoInput" type="text" placeholder="例如：https://www.youtube.com/watch?v=xxxxxxxxxxx" class="w-full px-3 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
+                    </div>
+
+                    <div>
+                        <label for="ytApiKeyInput" class="block text-xs font-black text-[#132A46] mb-1">YouTube Data API v3 Key（僅暫存本次分頁，關閉即自動清除）</label>
+                        <div class="relative flex items-center">
+                            <input id="ytApiKeyInput" type="password" autocomplete="off" placeholder="貼上 AIzaSy... 開頭的金鑰" class="w-full pl-3 pr-10 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
+                            <button type="button" onclick="toggleYtApiKeyVisibility()" title="顯示／隱藏 API Key" class="absolute right-2 p-1 rounded-lg text-slate-500 hover:text-[#132A46] hover:bg-white/80 transition-colors cursor-pointer">
+                                <svg id="ytApiKeyEyeShow" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+                                <svg id="ytApiKeyEyeHide" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                                    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>
+                                    <line x1="1" y1="1" x2="23" y2="23"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Super Chat 金額與入蛋規則 -->
+                    <div class="rounded-2xl bg-white border-2 border-[#132A46] shadow-[3px_3px_0px_#132A46] overflow-hidden">
+                        <div class="bg-[#FDE68A] border-b-2 border-[#132A46] px-3 py-1.5 flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <svg class="w-3.5 h-3.5 text-[#132A46] shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9"/>
+                                    <path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2 1.6.4 2.6.9 2.6 2.1 0 1.2-1.1 2-2.7 2-1.2 0-2.2-.5-2.7-1.4"/>
+                                    <line x1="12" y1="6.5" x2="12" y2="17.5"/>
+                                </svg>
+                                <span class="text-xs font-black text-[#132A46] truncate">Super Chat 金額與入蛋規則</span>
+                            </div>
+                            <span id="ytAmountHeaderBadge" class="px-2 py-0.5 rounded-md bg-white border border-[#132A46] text-[10px] font-black text-[#132A46] whitespace-nowrap shrink-0">不限金額</span>
+                        </div>
+
+                        <div class="p-3 space-y-2.5 bg-[#FAF8F4]">
+                            <div class="grid grid-cols-12 gap-2">
+                                <div class="col-span-5 sm:col-span-4">
+                                    <label for="ytCurrencySelect" class="block text-[10px] font-black text-[#132A46] mb-1">基準幣別</label>
+                                    <select id="ytCurrencySelect" onchange="handleYtCurrencyChange()" class="w-full h-[36px] px-2 rounded-lg bg-white border-[1.5px] border-[#132A46] focus:outline-none text-xs font-black text-[#132A46] cursor-pointer">
+                                        <option value="TWD">TWD (NT$)</option>
+                                        <option value="USD">USD ($)</option>
+                                        <option value="JPY">JPY (¥)</option>
+                                        <option value="HKD">HKD (HK$)</option>
+                                    </select>
+                                </div>
+                                <div class="col-span-7 sm:col-span-8">
+                                    <label for="ytMinAmountInput" class="block text-[10px] font-black text-[#132A46] mb-1">最低單筆門檻（0 為不限制）</label>
+                                    <div class="flex items-center h-[36px] rounded-lg bg-white border-[1.5px] border-[#132A46] overflow-hidden focus-within:ring-2 focus-within:ring-[#0284C7]/35">
+                                        <span id="ytCurrencySymbolPrefix" class="h-full px-2 bg-[#E0F2FE]/60 border-r-[1.5px] border-[#132A46]/25 flex items-center text-[11px] font-black text-[#132A46] shrink-0">NT$</span>
+                                        <input id="ytMinAmountInput" type="number" min="0" step="1" value="0" placeholder="0" oninput="handleYtAmountFieldInput()" class="w-full min-w-0 h-full px-2.5 bg-transparent focus:outline-none text-xs font-black text-[#132A46] tabular-nums">
+                                        <button type="button" id="ytMinAmountClearBtn" onclick="setYtMinAmountPreset(0)" title="重設為不限金額" class="hidden h-full px-2 text-[10px] font-black text-slate-400 hover:text-[#DC2626] hover:bg-[#FEE2E2]/50 transition-colors shrink-0 cursor-pointer">歸零</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="ytMinAmountPresets" class="flex items-center gap-1.5 flex-wrap"></div>
+
+                            <details class="group pt-2 border-t border-dashed border-[#132A46]/20">
+                                <summary class="list-none flex items-center justify-between cursor-pointer select-none py-0.5 text-[11px] font-black text-[#0284C7] hover:text-[#0369A1] transition-colors">
+                                    <span>進階規則（倍數加碼／外幣換算）</span>
+                                    <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                                    </svg>
+                                </summary>
+                                <div class="mt-2 space-y-2.5">
+                                    <div class="grid grid-cols-12 gap-2">
+                                        <div class="col-span-7">
+                                            <label for="ytAmountModeSelect" class="block text-[10px] font-black text-[#132A46] mb-1">入蛋計算方式</label>
+                                            <select id="ytAmountModeSelect" onchange="handleYtAmountFieldInput()" class="w-full h-[34px] px-2 rounded-lg bg-white border-[1.5px] border-[#132A46] focus:outline-none text-[11px] font-black text-[#132A46] cursor-pointer">
+                                                <option value="flat">達標即入 1 顆</option>
+                                                <option value="perThreshold">依門檻倍數加碼</option>
+                                            </select>
+                                        </div>
+                                        <div id="ytMaxBallsWrap" class="col-span-5 opacity-50 transition-opacity">
+                                            <label for="ytMaxBallsInput" class="block text-[10px] font-black text-[#132A46] mb-1">單筆最多顆數</label>
+                                            <div class="flex items-center h-[34px] rounded-lg bg-white border-[1.5px] border-[#132A46] overflow-hidden">
+                                                <input id="ytMaxBallsInput" type="number" min="1" max="50" step="1" value="10" disabled oninput="handleYtAmountFieldInput()" class="w-full min-w-0 h-full px-2 bg-transparent focus:outline-none text-xs font-black text-[#132A46] tabular-nums disabled:cursor-not-allowed">
+                                                <span class="px-2 text-[10px] font-black text-slate-500 border-l border-slate-200 shrink-0">顆</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label for="ytForeignCurrencyModeSelect" class="block text-[10px] font-black text-[#132A46] mb-1">外幣 Super Chat 處理方式</label>
+                                        <select id="ytForeignCurrencyModeSelect" onchange="handleYtAmountFieldInput()" class="w-full h-[34px] px-2 rounded-lg bg-white border-[1.5px] border-[#132A46] focus:outline-none text-[11px] font-black text-[#132A46] cursor-pointer">
+                                            <option value="convert">自動依參考匯率換算為基準幣別</option>
+                                            <option value="sameOnly">僅接受與基準幣別相同的 SC</option>
+                                        </select>
+                                        <p class="mt-1 text-[10px] font-bold text-slate-500 leading-snug">
+                                            參考匯率：1 USD ≈ 32 TWD、1 HKD ≈ 4.1 TWD、1 JPY ≈ 0.21 TWD。
+                                        </p>
+                                    </div>
+                                </div>
+                            </details>
+
+                            <div id="ytAmountRuleSummary" class="px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed">
+                                規則預覽：不限金額與幣別，每筆 Super Chat 皆裝入 1 顆扭蛋。
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 限時串接時間設定 -->
+                    <div class="p-3 rounded-xl bg-[#E0F2FE]/45 border border-[#132A46] space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="ytDurationMinutesInput" class="text-xs font-black text-[#132A46]">限時串接（分鐘，0 為不限時）</label>
+                            <button type="button" onclick="simulateYtCountdownTest(15)" class="px-2 py-0.5 rounded-md bg-[#FDE68A] hover:bg-[#FCD34D] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors shrink-0 cursor-pointer">
+                                模擬限時 (15秒)
+                            </button>
+                        </div>
+                        <input id="ytDurationMinutesInput" type="number" min="0" step="1" value="0" placeholder="0" class="w-full px-3 py-1.5 rounded-lg bg-white border-[1.5px] border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button type="button" onclick="setYtDurationPreset(0)" class="px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">不限時</button>
+                            <button type="button" onclick="setYtDurationPreset(30)" class="px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">30 分</button>
+                            <button type="button" onclick="setYtDurationPreset(60)" class="px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">1 小時</button>
+                            <button type="button" onclick="setYtDurationPreset(120)" class="px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">2 小時</button>
+                        </div>
+                        <p class="text-[10px] font-bold text-slate-500">連線後僅接收新送出的 SC／超級貼圖，時間到會停止接收，但已進入蛋艙的扭蛋仍可繼續轉出。</p>
+                    </div>
+
+                    <!-- 允許同一位觀眾重複入蛋（預設開啟） -->
+                    <label id="ytAllowDuplicateCard" for="ytAllowDuplicateCheckbox" class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#132A46] shadow-[3px_3px_0px_#132A46] cursor-pointer transition-all hover:-translate-y-0.5 select-none">
+                        <div class="flex items-start gap-2.5 min-w-0">
+                            <span id="ytAllowDuplicateIconBox" class="w-8 h-8 rounded-xl bg-[#F59E0B] border-[1.5px] border-[#132A46] flex items-center justify-center text-white shrink-0 mt-0.5 transition-colors">
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                                    <circle cx="9" cy="7" r="4"/>
+                                    <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                                </svg>
+                            </span>
+                            <div class="min-w-0 space-y-1">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="px-1.5 py-0.5 rounded bg-[#132A46] text-white text-[9px] font-black tracking-wide leading-none">重要規則</span>
+                                    <span class="text-xs font-black text-[#132A46]">允許同一位觀眾重複入蛋</span>
+                                </div>
+                                <p id="ytAllowDuplicateHint" class="text-[10px] font-bold text-slate-600 leading-snug">
+                                    預設開啟：同一觀眾多次斗內或倍數加碼時，可重複裝入蛋艙。
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col items-end gap-1 shrink-0">
+                            <input id="ytAllowDuplicateCheckbox" type="checkbox" checked onchange="handleYtAllowDuplicateChange()" class="sr-only peer">
+                            <span id="ytAllowDuplicateSwitchTrack" class="relative block w-11 h-6 rounded-full bg-[#F59E0B] border-2 border-[#132A46] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#0284C7]">
+                                <span id="ytAllowDuplicateSwitchThumb" class="absolute top-1/2 -translate-y-1/2 left-[2px] w-4 h-4 rounded-full bg-white border-[1.5px] border-[#132A46] transition-transform" style="transform: translate(20px, -50%);"></span>
+                            </span>
+                            <span id="ytAllowDuplicateStatusBadge" class="px-1.5 py-0.5 rounded border border-[#132A46] bg-[#F59E0B] text-[9px] font-black text-white leading-none whitespace-nowrap">可重複入蛋</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div class="p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 shrink-0 flex items-center gap-2.5">
+                <button type="button" onclick="saveYtConfigInputs(); closeYtConfigModal();" class="flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-[#FAF4EA] active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.16)] transition-all cursor-pointer">
+                    儲存並返回扭蛋機
+                </button>
+                <button type="button" id="ytConnectToggleBtn" onclick="toggleYtLiveConnection()" class="flex-1 py-2.5 px-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer">
+                    開始連線
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 5.5：Super Chat 蛋艙名單管理視窗 -->
+    <div id="ytPoolModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/60 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-[430px] rounded-[20px] shadow-[6px_6px_0px_#132A46] flex flex-col max-h-[88dvh] border-[2.5px] border-[#132A46] overflow-hidden">
+            <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8]"></span>
+                    <span class="text-xs font-black tracking-wide">Super Chat 蛋艙名單管理</span>
+                    <span id="ytQueueCountLabel" class="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-black text-[#FDE68A]">0 筆</span>
+                </div>
+                <button type="button" onclick="closeYtPoolModal()" class="w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
+            </div>
+
+            <div class="px-4 py-2.5 bg-[#FAF4EA] border-b border-[#132A46]/20 flex items-center justify-between gap-2 shrink-0">
+                <button type="button" onclick="simulateSuperChat(); renderYtQueuePreview();" class="px-2.5 py-1 rounded-lg bg-[#FDE68A] hover:bg-[#FCD34D] border border-[#132A46] text-xs font-black text-[#132A46] transition-colors cursor-pointer">
+                    + 模擬一筆 SC
+                </button>
+                <button type="button" onclick="clearYtPool()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FEE2E2] text-[#DC2626] border border-[#132A46] text-xs font-black transition-colors cursor-pointer">
+                    清空名單
+                </button>
+            </div>
+
+            <form onsubmit="addManualYtEntry(event)" class="px-4 py-3 bg-[#E0F2FE]/45 border-b border-[#132A46]/20 space-y-2 shrink-0">
+                <div class="text-[11px] font-black text-[#132A46]">手動新增 Super Chat 名單</div>
+                <div class="flex items-center gap-2">
+                    <input id="ytManualAuthorInput" type="text" placeholder="觀眾名稱（必填）" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white border-[1.5px] border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                    <input id="ytManualAmountInput" type="text" placeholder="金額 (如 NT$ 150)" class="w-[125px] shrink-0 px-2.5 py-1.5 rounded-lg bg-white border-[1.5px] border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                </div>
+                <div class="flex items-center gap-2">
+                    <input id="ytManualMessageInput" type="text" placeholder="留言內容（選填）" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white border-[1.5px] border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                    <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white border-[1.5px] border-[#132A46] text-xs font-black shrink-0 transition-all cursor-pointer">
+                        新增
+                    </button>
+                </div>
+            </form>
+
+            <div id="ytQueuePreviewList" class="p-4 flex-1 overflow-y-auto space-y-2 min-h-[200px]"></div>
+
+            <div class="p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 shrink-0">
+                <button type="button" onclick="closeYtPoolModal()" class="w-full py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer">
+                    關閉視窗
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 6：通用二次確認視窗 -->
+    <div id="confirmModal" class="fixed inset-0 z-[55] hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/65 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-[360px] rounded-[20px] shadow-[6px_6px_0px_#132A46] flex flex-col border-[2.5px] border-[#132A46] overflow-hidden">
+            <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#FDE68A]"></span>
+                    <span id="confirmModalTitle" class="text-xs font-black tracking-wide">確定要清空嗎？</span>
+                </div>
+                <button type="button" onclick="closeConfirmModal()" class="w-6 h-6 bg-white/90 text-[#132A46] border border-[#132A46] flex items-center justify-center text-xs font-black leading-none hover:bg-[#FDE68A] cursor-pointer">×</button>
+            </div>
+
+            <div class="p-5 bg-[#FAF4EA] text-center space-y-2">
+                <div class="w-11 h-11 mx-auto rounded-full bg-[#FEE2E2] border-2 border-[#132A46] flex items-center justify-center text-[#DC2626]">
+                    <svg class="w-6 h-6 block shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                        <line x1="12" y1="9" x2="12" y2="13"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                </div>
+                <p id="confirmModalMessage" class="text-sm font-black text-[#132A46] leading-relaxed">此操作將清空所有項目且無法復原。</p>
+                <p class="text-[11px] font-bold text-slate-500">清空後資料將無法恢復，請再次確認</p>
+            </div>
+
+            <div class="p-3.5 bg-white border-t-2 border-slate-100 flex items-center gap-2.5">
+                <button type="button" onclick="closeConfirmModal()" class="flex-1 py-2 rounded-xl bg-white hover:bg-slate-100 active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.16)] transition-all cursor-pointer">
+                    取消
+                </button>
+                <button type="button" id="confirmModalOkBtn" onclick="executeConfirmAction()" class="flex-1 py-2 rounded-xl bg-[#EF4444] hover:bg-[#DC2626] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.22)] transition-all cursor-pointer">
+                    確定清空
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 7：Super Chat 截圖預覽與手動另存視窗 -->
+    <div id="screenshotPreviewModal" class="fixed inset-0 z-[58] hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/70 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-[420px] rounded-[20px] shadow-[6px_6px_0px_#132A46] flex flex-col max-h-[90dvh] border-[2.5px] border-[#132A46] overflow-hidden">
+            <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8]"></span>
+                    <span class="text-xs font-black tracking-wide">Super Chat 紀念卡預覽</span>
+                </div>
+                <button type="button" onclick="closeScreenshotPreviewModal()" class="w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
+            </div>
+
+            <div class="p-4 bg-[#FAF4EA] overflow-y-auto flex flex-col items-center gap-2.5">
+                <img id="screenshotPreviewImg" src="" alt="Super Chat 紀念卡" class="w-full h-auto rounded-xl border-2 border-[#132A46] shadow-sm bg-white select-auto">
+                <p class="text-[11px] font-bold text-slate-500 text-center">電腦可於圖片上按右鍵「另存圖片」，手機可長按圖片儲存至相簿</p>
+            </div>
+
+            <div class="p-3.5 bg-white border-t-2 border-slate-100 flex items-center gap-2.5 shrink-0">
+                <button type="button" onclick="closeScreenshotPreviewModal()" class="flex-1 py-2 rounded-xl bg-white hover:bg-slate-100 active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.16)] transition-all cursor-pointer">
+                    關閉
+                </button>
+                <button type="button" id="screenshotDirectDownloadBtn" onclick="downloadCurrentScreenshot()" class="flex-1 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer">
+                    另存檔案
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 8：首次進入使用小教學（操作導覽） -->
+    <div id="tutorialModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/65 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-[420px] rounded-[22px] shadow-[6px_6px_0px_#132A46] flex flex-col border-[2.5px] border-[#132A46] overflow-hidden">
+            <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#FDE68A]"></span>
+                    <span class="text-xs font-black tracking-wide">快速操作小教學</span>
+                    <span id="tutorialStepBadge" class="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-black text-[#FDE68A]">1 / 6</span>
+                </div>
+                <button type="button" id="tutorialSkipBtn" onclick="finishTutorial()" title="略過導覽" class="px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-[10px] font-black text-white transition-colors cursor-pointer">
+                    略過
+                </button>
+            </div>
+
+            <div id="tutorialContentBody" class="p-5 bg-[#FAF4EA] min-h-[210px] flex flex-col justify-center gap-3.5"></div>
+
+            <div class="flex items-center justify-center gap-1.5 py-2 bg-[#FAF4EA] border-t border-[#132A46]/10" id="tutorialDots"></div>
+
+            <div class="p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 flex items-center gap-2.5 shrink-0">
+                <button type="button" id="tutorialPrevBtn" onclick="prevTutorialStep()" class="flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-[#FAF4EA] active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.16)] transition-all cursor-pointer">
+                    上一步
+                </button>
+                <button type="button" id="tutorialNextBtn" onclick="nextTutorialStep()" class="flex-1 py-2.5 px-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer">
+                    下一步
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 輕量浮動提示條 -->
+    <div id="toastMessage" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[65] bg-[#132A46] text-white text-xs font-black px-4 py-2.5 rounded-xl border-2 border-[#E2B87E] shadow-[0_8px_18px_-4px_rgba(19,42,70,0.3)] opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-[#E2B87E]"></span>
+        <span id="toastText">提示訊息</span>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+</body>
+</html>
