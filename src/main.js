@@ -52,8 +52,11 @@ const state = {
     theme: 'red',
     marquee: { subTitle: 'LUCKY GACHA', mainTitle: '今日幸運扭蛋' },
     ytConfig: {
+        platform: 'youtube',
         videoUrlOrId: '',
         apiKey: '',
+        twitchChannel: '',
+        ecpayUrl: '',
         currency: 'TWD',
         minAmount: 0,
         amountMode: 'flat',
@@ -64,6 +67,7 @@ const state = {
     },
     ytLive: {
         isConnected: false,
+        activePlatform: null,
         isInitialPoll: true,
         isExpired: false,
         endTime: null,
@@ -71,6 +75,8 @@ const state = {
         liveChatId: null,
         nextPageToken: null,
         pollTimer: null,
+        twitchWs: null,
+        ecpayId: null,
         seenMessageIds: {}
     },
     ytPool: [],
@@ -351,13 +357,15 @@ function loadSavedState() {
         }
         const sessionKey = sessionStorage.getItem('gacha_yt_api_key_session');
         if (sessionKey) state.ytConfig.apiKey = sessionKey;
+        const sessionEcpay = sessionStorage.getItem('gacha_ecpay_url_session');
+        if (sessionEcpay) state.ytConfig.ecpayUrl = sessionEcpay;
     } catch {}
     syncItemColors();
 }
 
 function saveStateToStorage() {
     try {
-        const { apiKey, ...safeYtConfig } = state.ytConfig;
+        const { apiKey, ecpayUrl, ...safeYtConfig } = state.ytConfig;
         localStorage.setItem('gacha_lucky_tool_v4', JSON.stringify({
             appMode: state.appMode,
             allItems: state.allItems,
@@ -375,6 +383,8 @@ function saveStateToStorage() {
         }));
         if (apiKey) sessionStorage.setItem('gacha_yt_api_key_session', apiKey);
         else sessionStorage.removeItem('gacha_yt_api_key_session');
+        if (ecpayUrl) sessionStorage.setItem('gacha_ecpay_url_session', ecpayUrl);
+        else sessionStorage.removeItem('gacha_ecpay_url_session');
     } catch {}
 }
 
@@ -433,7 +443,7 @@ function renderDesktopPoolTags() {
     if (!container) return;
     if (state.appMode === 'ytSuperChat') {
         if (state.ytPool.length === 0) {
-            container.innerHTML = `<span class="text-xs font-bold text-slate-400">尚無 Super Chat 名單，請點擊「串接直播」或點「管理」手動新增</span>`;
+            container.innerHTML = `<span class="text-xs font-bold text-slate-400">尚無贊助留言名單，請點擊「串接設定」或點「管理」手動新增</span>`;
             return;
         }
         container.innerHTML = state.ytPool.map((sc) => `
@@ -574,14 +584,14 @@ function updateUIControls() {
     if (plateDot && plateText) {
         if (isYt) {
             plateDot.className = `w-1.5 h-1.5 rounded-full bg-[#F43F5E] transition-colors ${state.ytLive.isConnected ? 'animate-pulse' : ''}`;
-            plateText.textContent = 'YT 直播';
+            plateText.textContent = '直播贊助';
             plateText.className = 'text-xs font-black tracking-wider text-[#DC2626]';
-            if (plateBtn) plateBtn.title = '目前：YT 直播模式（點擊切回自訂模式）';
+            if (plateBtn) plateBtn.title = '目前：直播與贊助留言模式（點擊切回自訂模式）';
         } else {
             plateDot.className = 'w-1.5 h-1.5 rounded-full bg-[#E2B87E] transition-colors';
             plateText.textContent = '自訂模式';
             plateText.className = 'text-xs font-black tracking-wider text-[#132A46]';
-            if (plateBtn) plateBtn.title = '目前：自訂模式（點擊切換為 YT 直播）';
+            if (plateBtn) plateBtn.title = '目前：自訂模式（點擊切換為直播與贊助留言）';
         }
     }
 
@@ -592,7 +602,7 @@ function updateUIControls() {
 
     const poolHeaderTitle = document.getElementById('poolHeaderTitle');
     const poolEditBtn = document.getElementById('poolEditBtn');
-    if (poolHeaderTitle) poolHeaderTitle.textContent = isYt ? 'Super Chat 待抽名單' : '蛋艙內容';
+    if (poolHeaderTitle) poolHeaderTitle.textContent = isYt ? '贊助留言待抽名單' : '蛋艙內容';
     if (poolEditBtn) { poolEditBtn.textContent = isYt ? '管理' : '編輯'; poolEditBtn.onclick = isYt ? openYtPoolModal : openSettingsModal; }
 
     document.querySelectorAll('.pool-count-badge').forEach((el) => {
@@ -602,15 +612,18 @@ function updateUIControls() {
     const ytDot = document.getElementById('ytLiveStatusDot');
     const ytText = document.getElementById('ytLiveStatusText');
     if (ytDot && ytText) {
+        const activeLabel = state.ytLive.activePlatform === 'twitch'
+            ? 'Twitch 直播'
+            : (state.ytLive.activePlatform === 'ecpay' ? '綠界贊助' : 'YT 直播');
         if (state.ytLive.isExpired) {
             ytDot.className = 'w-2 h-2 rounded-full bg-[#F59E0B]';
             ytText.textContent = `限時已截止・剩餘 ${state.ytPool.length} 筆可抽`;
         } else if (state.ytLive.isConnected) {
             ytDot.className = 'w-2 h-2 rounded-full bg-[#10B981] animate-pulse';
-            ytText.textContent = `YT 直播聊天室連線中・已累積 ${state.ytPool.length} 筆 SC`;
+            ytText.textContent = `${activeLabel}連線中・已累積 ${state.ytPool.length} 筆贊助`;
         } else {
             ytDot.className = 'w-2 h-2 rounded-full bg-slate-400';
-            ytText.textContent = `YT 直播待機中・目前 ${state.ytPool.length} 筆 SC`;
+            ytText.textContent = `直播贊助待機中・目前 ${state.ytPool.length} 筆`;
         }
     }
     updateYtCountdownDisplay();
@@ -655,13 +668,13 @@ function setAppMode(mode) {
     if (nextMode === 'ytSuperChat') {
         state.appMode = nextMode;
         saveStateToStorage(); renderChamberCapsules(false); updateUIControls();
-        showToast('已切換為「YT 直播」模式（已保留自訂資料）');
+        showToast('已切換為「直播贊助」模式（已保留自訂資料）');
         setTimeout(() => openYtConfigModal(), 160);
         return;
     }
     openConfirmModal({
         title: '切換至自訂模式',
-        message: '切換後將中斷直播連線，並清空目前「YT 直播」的 Super Chat 名單、紀錄與設定，確定要切換嗎？',
+        message: '切換後將中斷目前的直播／贊助連線，並清空待抽贊助名單與設定，確定要切換嗎？',
         confirmText: '確定切換',
         onConfirm: () => {
             resetYtModeData();
@@ -690,7 +703,7 @@ function spinGachapon() {
     if (state.hasDroppedCapsule) { openDroppedCapsule(); return; }
     const activePool = getActivePool();
     if (activePool.length === 0) {
-        if (state.appMode === 'ytSuperChat') { showToast('目前尚無 Super Chat 名單，請先串接直播或手動新增名單'); openYtConfigModal(); }
+        if (state.appMode === 'ytSuperChat') { showToast('目前尚無贊助留言名單，請先串接來源或手動新增名單'); openYtConfigModal(); }
         else { showToast('蛋艙已空，請先填裝扭蛋'); openSettingsModal(); }
         return;
     }
@@ -779,10 +792,11 @@ function openDroppedCapsule() {
     const paperBadge = document.getElementById('paperCategoryBadge');
     const amountBadge = document.getElementById('drawnAmountSubBadge');
     if (isYtSc) {
-        if (paperBadge) paperBadge.textContent = state.currentDrawnSuperChat.isSticker ? '超級貼圖贊助得主' : 'Super Chat 贊助得主';
+        const srcLabel = state.currentDrawnSuperChat.sourceLabel || (state.currentDrawnSuperChat.isSticker ? '超級貼圖' : 'Super Chat');
+        if (paperBadge) paperBadge.textContent = `${srcLabel}得主`;
         document.getElementById('drawnResultText').textContent = state.currentDrawnSuperChat.author;
         if (amountBadge) {
-            amountBadge.querySelector('span').textContent = `${state.currentDrawnSuperChat.amount}・${state.currentDrawnSuperChat.isSticker ? '超級貼圖' : 'Super Chat'}`;
+            amountBadge.querySelector('span').textContent = `${state.currentDrawnSuperChat.amount}・${srcLabel}`;
             amountBadge.classList.remove('hidden');
         }
     } else {
@@ -1124,7 +1138,8 @@ function toggleSuperChatMessagePanel() {
     const changeKeyBtn = document.getElementById('changeGeminiKeyBtn');
     if (changeKeyBtn) changeKeyBtn.classList.add('hidden');
     document.getElementById('extendedPanelHeader').classList.remove('hidden');
-    document.getElementById('extendedPanelTitle').innerHTML = `<span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span><span>${escapeHtml(sc.author)} 的${sc.isSticker ? '超級貼圖' : ' Super Chat 留言'}</span>`;
+    const srcLabel = sc.sourceLabel || (sc.isSticker ? '超級貼圖' : 'Super Chat');
+    document.getElementById('extendedPanelTitle').innerHTML = `<span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span><span>${escapeHtml(sc.author)} 的${escapeHtml(srcLabel)}留言</span>`;
     document.getElementById('extendedPanelHint').textContent = sc.amount;
     const msgText = (sc.message && sc.message.trim()) ? sc.message.trim() : '（此筆贊助未附加文字留言，純贊助支持！）';
     document.getElementById('extendedContentList').innerHTML = `<div class="bg-white border border-[#132A46] rounded-lg p-3 text-xs sm:text-sm font-bold text-[#132A46] leading-relaxed break-words">${escapeHtml(msgText)}</div>`;
@@ -1155,11 +1170,12 @@ function captureSuperChatScreenshot() {
     ctx.fillStyle = '#FFFFFF'; drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 24); ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = '#132A46'; ctx.stroke();
     ctx.save(); drawRoundedRect(ctx, cardX, cardY, cardW, 64, 20); ctx.clip(); ctx.fillStyle = '#132A46'; ctx.fillRect(cardX, cardY, cardW, 64); ctx.restore();
     ctx.fillStyle = '#F43F5E'; ctx.beginPath(); ctx.arc(cardX + 34, cardY + 32, 8, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#FFFFFF'; ctx.font = '900 22px "Inter", "Noto Sans TC", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('SUPER CHAT 中獎留存', cardX + 54, cardY + 33);
+    const srcLabel = sc.sourceLabel || (sc.isSticker ? '超級貼圖' : 'Super Chat');
+    ctx.fillStyle = '#FFFFFF'; ctx.font = '900 22px "Inter", "Noto Sans TC", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('贊助留言中獎留存', cardX + 54, cardY + 33);
     ctx.fillStyle = '#FDE68A'; ctx.font = '900 16px ui-monospace, monospace'; ctx.textAlign = 'right'; ctx.fillText('CAELORA DIGITAL', cardX + cardW - 28, cardY + 33);
     ctx.textAlign = 'center'; const centerX = canvas.width / 2;
     ctx.fillStyle = '#132A46'; ctx.font = '900 38px "Inter", "Noto Sans TC", sans-serif'; ctx.fillText(sc.author, centerX, cardY + 124);
-    const badgeText = `${sc.amount} ・ ${sc.isSticker ? '超級貼圖' : 'Super Chat'}`; ctx.font = '900 20px "Inter", "Noto Sans TC", sans-serif';
+    const badgeText = `${sc.amount} ・ ${srcLabel}`; ctx.font = '900 20px "Inter", "Noto Sans TC", sans-serif';
     const badgeW = ctx.measureText(badgeText).width + 44, badgeX = centerX - badgeW / 2, badgeY = cardY + 154;
     ctx.fillStyle = '#FDE68A'; drawRoundedRect(ctx, badgeX, badgeY, badgeW, 40, 12); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#132A46'; ctx.stroke();
     ctx.fillStyle = '#132A46'; ctx.fillText(badgeText, centerX, badgeY + 21);
@@ -1182,7 +1198,7 @@ function openScreenshotPreviewModal(dataUrl, fileName) {
 function closeScreenshotPreviewModal() { const m = document.getElementById('screenshotPreviewModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
 function downloadCurrentScreenshot() {
     if (!currentScreenshotDataUrl) return;
-    try { const link = document.createElement('a'); link.download = currentScreenshotFileName; link.href = currentScreenshotDataUrl; link.click(); showToast('已開始儲存 Super Chat 紀念卡！'); }
+    try { const link = document.createElement('a'); link.download = currentScreenshotFileName; link.href = currentScreenshotDataUrl; link.click(); showToast('已開始儲存贊助紀念卡！'); }
     catch { showToast('儲存失敗，請於圖片上按右鍵另存圖片'); }
 }
 
@@ -1366,7 +1382,7 @@ function updateYtAmountRuleUI() {
     if (maxInput) maxInput.disabled = !enableMax;
     renderYtAmountPresets();
     const fDesc = foreignMode === 'sameOnly' ? `僅接受 ${meta.code} 幣別` : '外幣依參考匯率換算判斷';
-    if (minAmount <= 0) { summaryEl.textContent = `規則預覽：不限金額與幣別，每筆 Super Chat / 超級貼圖皆裝入 1 顆扭蛋。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed'; return; }
+    if (minAmount <= 0) { summaryEl.textContent = `規則預覽：不限金額與幣別，每筆贊助留言皆裝入 1 顆扭蛋。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed'; return; }
     if (amountMode === 'perThreshold' && !allowDup) { summaryEl.textContent = `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 可入蛋（${fDesc}）。⚠ 因下方未開啟「允許重複入蛋」，目前單筆仍僅計 1 顆。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#FEF3C7] border border-[#D97706] text-[10px] font-black text-[#92400E] leading-relaxed'; return; }
     summaryEl.textContent = amountMode === 'perThreshold' ? `規則預覽：每滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆（單筆上限 ${maxBalls} 顆；${fDesc}）。` : `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆扭蛋（${fDesc}）。`;
     summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed';
@@ -1376,12 +1392,57 @@ function handleYtCurrencyChange() { const i = document.getElementById('ytMinAmou
 function handleYtAmountFieldInput() { updateYtAmountRuleUI(); saveYtConfigInputs(); }
 function handleYtAllowDuplicateChange() { updateYtDuplicateCardUI(); updateYtAmountRuleUI(); saveYtConfigInputs(); }
 
+function setLivePlatform(platform) {
+    const valid = platform === 'twitch' ? 'twitch' : (platform === 'ecpay' ? 'ecpay' : 'youtube');
+    state.ytConfig.platform = valid;
+
+    const tabs = [
+        { key: 'youtube', btn: 'liveTabYoutube', panel: 'livePanelYoutube' },
+        { key: 'twitch', btn: 'liveTabTwitch', panel: 'livePanelTwitch' },
+        { key: 'ecpay', btn: 'liveTabEcpay', panel: 'livePanelEcpay' }
+    ];
+    tabs.forEach((t) => {
+        const active = t.key === valid;
+        const btnEl = document.getElementById(t.btn);
+        const panelEl = document.getElementById(t.panel);
+        if (btnEl) {
+            btnEl.setAttribute('aria-selected', String(active));
+            btnEl.className = active
+                ? 'py-1.5 px-2 rounded-lg text-[11px] font-black transition-all bg-[#132A46] text-[#FDE68A] shadow-xs cursor-pointer'
+                : 'py-1.5 px-2 rounded-lg text-[11px] font-black transition-all text-[#132A46]/75 hover:bg-white/70 cursor-pointer';
+        }
+        if (panelEl) panelEl.classList.toggle('hidden', !active);
+    });
+
+    updateYtModalStatusUI();
+    saveStateToStorage();
+}
+
+function toggleEcpayUrlVisibility() {
+    const input = document.getElementById('ecpayUrlInput');
+    if (!input) return;
+    const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    document.getElementById('ecpayUrlEyeShow')?.classList.toggle('hidden', isHidden);
+    document.getElementById('ecpayUrlEyeHide')?.classList.toggle('hidden', !isHidden);
+}
+
 function openYtConfigModal() {
     document.getElementById('ytVideoInput').value = state.ytConfig.videoUrlOrId || '';
     const apiKeyInput = document.getElementById('ytApiKeyInput');
     apiKeyInput.value = state.ytConfig.apiKey || ''; apiKeyInput.type = 'password';
     document.getElementById('ytApiKeyEyeShow')?.classList.remove('hidden');
     document.getElementById('ytApiKeyEyeHide')?.classList.add('hidden');
+    const twitchInput = document.getElementById('twitchChannelInput');
+    if (twitchInput) twitchInput.value = state.ytConfig.twitchChannel || '';
+    const ecpayInput = document.getElementById('ecpayUrlInput');
+    if (ecpayInput) {
+        ecpayInput.value = state.ytConfig.ecpayUrl || '';
+        ecpayInput.type = 'password';
+    }
+    document.getElementById('ecpayUrlEyeShow')?.classList.remove('hidden');
+    document.getElementById('ecpayUrlEyeHide')?.classList.add('hidden');
+
     const curCode = YT_CURRENCY_META[state.ytConfig.currency] ? state.ytConfig.currency : 'TWD';
     document.getElementById('ytCurrencySelect').value = curCode;
     document.getElementById('ytMinAmountInput').value = sanitizeYtAmountInput(state.ytConfig.minAmount, curCode);
@@ -1390,6 +1451,7 @@ function openYtConfigModal() {
     document.getElementById('ytForeignCurrencyModeSelect').value = state.ytConfig.foreignCurrencyMode === 'sameOnly' ? 'sameOnly' : 'convert';
     document.getElementById('ytDurationMinutesInput').value = Number(state.ytConfig.durationMinutes) || 0;
     document.getElementById('ytAllowDuplicateCheckbox').checked = state.ytConfig.allowDuplicateUser !== false;
+    setLivePlatform(state.ytLive.activePlatform || state.ytConfig.platform || 'youtube');
     updateYtDuplicateCardUI(); updateYtAmountRuleUI(); updateYtModalStatusUI();
     const m = document.getElementById('ytConfigModal'); m.classList.remove('hidden'); m.classList.add('flex');
 }
@@ -1406,6 +1468,10 @@ function closeYtPoolModal() { const m = document.getElementById('ytPoolModal'); 
 function saveYtConfigInputs() {
     state.ytConfig.videoUrlOrId = document.getElementById('ytVideoInput').value.trim();
     state.ytConfig.apiKey = document.getElementById('ytApiKeyInput').value.trim();
+    const twitchInput = document.getElementById('twitchChannelInput');
+    if (twitchInput) state.ytConfig.twitchChannel = twitchInput.value.trim();
+    const ecpayInput = document.getElementById('ecpayUrlInput');
+    if (ecpayInput) state.ytConfig.ecpayUrl = ecpayInput.value.trim();
     const curCode = document.getElementById('ytCurrencySelect').value || 'TWD';
     state.ytConfig.currency = YT_CURRENCY_META[curCode] ? curCode : 'TWD';
     state.ytConfig.minAmount = sanitizeYtAmountInput(document.getElementById('ytMinAmountInput').value, state.ytConfig.currency);
@@ -1442,7 +1508,7 @@ function updateYtCountdownDisplay() {
     timeDisplay.textContent = [Math.floor(totalSeconds / 3600), Math.floor((totalSeconds % 3600) / 60), totalSeconds % 60].map((n) => String(n).padStart(2, '0')).join(':');
     const isLow = totalSeconds <= 60;
     dotEl.className = `w-2 h-2 rounded-full ${isLow ? 'bg-[#FB7185]' : 'bg-[#10B981]'} animate-pulse shrink-0`;
-    statusLabel.textContent = isLow ? '即將截止接收 Super Chat' : '限時串接倒數中';
+    statusLabel.textContent = isLow ? '即將截止接收贊助留言' : '限時串接倒數中';
     timeDisplay.className = `relative z-10 font-mono text-2xl sm:text-[26px] font-black tracking-widest ${isLow ? 'text-[#FB7185] drop-shadow-[0_0_8px_rgba(251,113,133,0.45)]' : 'text-[#FDE68A] drop-shadow-[0_0_8px_rgba(253,230,138,0.45)]'} tabular-nums leading-none shrink-0`;
 }
 function simulateYtCountdownTest(seconds = 15) {
@@ -1454,31 +1520,104 @@ function simulateYtCountdownTest(seconds = 15) {
 }
 function handleYtCountdownExpired() {
     state.ytLive.isExpired = true; state.ytLive.endTime = null; stopYtLivePolling(true);
-    showToast('限時串接時間已到！已停止接收新 Super Chat，仍可繼續轉出剩餘扭蛋');
+    showToast('限時串接時間已到！已停止接收新贊助留言，仍可繼續轉出剩餘扭蛋');
 }
 function extractYoutubeVideoId(raw) {
     if (!raw) return ''; const t = raw.trim(); if (/^[a-zA-Z0-9_-]{11}$/.test(t)) return t;
     try { const u = new URL(t); if (u.hostname.includes('youtu.be')) return u.pathname.replace('/', '').slice(0, 11); if (u.searchParams.get('v')) return u.searchParams.get('v').slice(0, 11); const m = u.pathname.match(/\/live\/([a-zA-Z0-9_-]{11})/); if (m) return m[1]; } catch {} return '';
+}
+function extractTwitchChannel(raw) {
+    if (!raw) return '';
+    let t = raw.trim();
+    if (/^https?:\/\//i.test(t) || /twitch\.tv/i.test(t)) {
+        try {
+            const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+            const seg = u.pathname.split('/').filter(Boolean)[0] || '';
+            t = seg;
+        } catch {}
+    }
+    t = t.replace(/^[@#]/, '').toLowerCase().trim();
+    return /^[a-z0-9_]{2,25}$/.test(t) ? t : '';
+}
+function extractEcpayDonateId(raw) {
+    if (!raw) return '';
+    const t = raw.trim();
+    if (/^[A-Za-z0-9_-]{6,64}$/.test(t)) return t;
+    try {
+        const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+        const segs = u.pathname.split('/').filter(Boolean);
+        const last = segs[segs.length - 1] || '';
+        if (/^[A-Za-z0-9_-]{6,64}$/.test(last)) return last;
+    } catch {}
+    return '';
 }
 function updateYtModalStatusUI() {
     const titleEl = document.getElementById('ytModalConnTitle'), subEl = document.getElementById('ytModalConnSub'), dotEl = document.getElementById('ytModalConnDot'), btnEl = document.getElementById('ytConnectToggleBtn');
     if (!titleEl || !btnEl) return;
     if (state.ytLive.isConnected) {
         dotEl.className = 'w-2.5 h-2.5 rounded-full bg-[#10B981] animate-pulse shrink-0';
-        titleEl.textContent = '已連線至 YT 直播聊天室'; subEl.textContent = '正在即時監聽 Super Chat 與超級貼圖...';
+        if (state.ytLive.activePlatform === 'twitch') {
+            titleEl.textContent = `已連線至 Twitch 頻道 #${state.ytConfig.twitchChannel ? extractTwitchChannel(state.ytConfig.twitchChannel) : ''}`;
+            subEl.textContent = '正在即時監聽 Twitch 聊天室的小奇點（Cheer / Bits）贊助留言...';
+        } else if (state.ytLive.activePlatform === 'ecpay') {
+            titleEl.textContent = '已連線至綠界實況主贊助通知';
+            subEl.textContent = '正在即時監聽綠界新進贊助留言...';
+        } else {
+            titleEl.textContent = '已連線至 YT 直播聊天室';
+            subEl.textContent = '正在即時監聽 Super Chat 與超級貼圖...';
+        }
         btnEl.textContent = '中斷連線'; btnEl.className = 'flex-1 py-2.5 px-3 rounded-xl bg-[#EF4444] hover:bg-[#DC2626] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[3px_3px_0px_#132A46] transition-all cursor-pointer';
     } else {
         dotEl.className = 'w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0';
-        titleEl.textContent = '尚未連線 YT 直播間'; subEl.textContent = '輸入直播網址與 API Key 即可自動抓取 Super Chat 與超級貼圖';
+        const p = state.ytConfig.platform || 'youtube';
+        if (p === 'twitch') {
+            titleEl.textContent = '尚未連線 Twitch 直播間';
+            subEl.textContent = '輸入 Twitch 頻道網址即可免金鑰即時接收小奇點贊助留言';
+        } else if (p === 'ecpay') {
+            titleEl.textContent = '尚未連線綠界贊助';
+            subEl.textContent = '貼上綠界「贊助通知網址（AlertBox）」即可即時接收抖內留言';
+        } else {
+            titleEl.textContent = '尚未連線 YT 直播間';
+            subEl.textContent = '輸入直播網址與 API Key 即可自動抓取 Super Chat 與超級貼圖';
+        }
         btnEl.textContent = '開始連線'; btnEl.className = 'flex-1 py-2.5 px-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[3px_3px_0px_#132A46] transition-all cursor-pointer';
     }
 }
 async function toggleYtLiveConnection() {
-    if (state.ytLive.isConnected) { stopYtLivePolling(); showToast('已停止監聽直播聊天室'); return; }
+    if (state.ytLive.isConnected) { stopYtLivePolling(); showToast('已停止監聽直播與贊助來源'); return; }
     saveYtConfigInputs();
+    const platform = state.ytConfig.platform || 'youtube';
+    const btnEl = document.getElementById('ytConnectToggleBtn');
+
+    if (platform === 'twitch') {
+        const channel = extractTwitchChannel(state.ytConfig.twitchChannel);
+        if (!channel) { showToast('請先輸入正確的 Twitch 頻道網址或名稱'); return; }
+        btnEl.disabled = true; btnEl.textContent = '連線中...';
+        try {
+            await connectTwitchLive(channel);
+        } catch (err) {
+            stopYtLivePolling();
+            showToast(err.message || 'Twitch 連線失敗');
+        } finally { btnEl.disabled = false; }
+        return;
+    }
+
+    if (platform === 'ecpay') {
+        const donateId = extractEcpayDonateId(state.ytConfig.ecpayUrl);
+        if (!donateId) { showToast('請先貼上正確的綠界贊助通知網址（AlertBox）或收款 ID'); return; }
+        btnEl.disabled = true; btnEl.textContent = '連線中...';
+        try {
+            await connectEcpayDonate(donateId);
+        } catch (err) {
+            stopYtLivePolling();
+            showToast(err.message || '綠界贊助連線失敗');
+        } finally { btnEl.disabled = false; }
+        return;
+    }
+
     const videoId = extractYoutubeVideoId(state.ytConfig.videoUrlOrId), apiKey = state.ytConfig.apiKey;
     if (!videoId || !apiKey) { showToast('請先輸入正確的 YouTube 直播網址與 API Key'); return; }
-    const btnEl = document.getElementById('ytConnectToggleBtn'); btnEl.disabled = true; btnEl.textContent = '連線中...';
+    btnEl.disabled = true; btnEl.textContent = '連線中...';
     try {
         const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id=${encodeURIComponent(videoId)}&key=${encodeURIComponent(apiKey)}`);
         if (!res.ok) throw new Error('無法讀取直播資訊，請確認網址與 API Key');
@@ -1486,6 +1625,7 @@ async function toggleYtLiveConnection() {
         const liveChatId = data?.items?.[0]?.liveStreamingDetails?.activeLiveChatId;
         if (!liveChatId) throw new Error('找不到進行中的直播聊天室（請確認直播已開始）');
         state.ytLive.isConnected = true;
+        state.ytLive.activePlatform = 'youtube';
         state.ytLive.isInitialPoll = true;
         state.ytLive.liveChatId = liveChatId;
         state.ytLive.nextPageToken = null;
@@ -1493,11 +1633,186 @@ async function toggleYtLiveConnection() {
         showToast('成功連線 YT 直播！將自動接收新的 Super Chat 與超級貼圖');
         pollYtLiveChatMessages();
     } catch (err) {
-        state.ytLive.isConnected = false; updateYtModalStatusUI(); updateUIControls(); showToast(err.message || '連線失敗');
+        state.ytLive.isConnected = false; state.ytLive.activePlatform = null; updateYtModalStatusUI(); updateUIControls(); showToast(err.message || '連線失敗');
     } finally { btnEl.disabled = false; }
 }
+
+function parseTwitchIrcTags(rawTagStr) {
+    const tags = {};
+    if (!rawTagStr) return tags;
+    rawTagStr.split(';').forEach((pair) => {
+        const eqIdx = pair.indexOf('=');
+        if (eqIdx === -1) return;
+        const k = pair.slice(0, eqIdx);
+        const v = pair.slice(eqIdx + 1).replace(/\\s/g, ' ').replace(/\\:/g, ';').replace(/\\\\/g, '\\');
+        tags[k] = v;
+    });
+    return tags;
+}
+
+function connectTwitchLive(channel) {
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        const ws = new WebSocket('wss://irc-ws.chat.twitch.tv:443');
+        const timeoutId = setTimeout(() => {
+            if (!settled) {
+                settled = true;
+                try { ws.close(); } catch {}
+                reject(new Error('Twitch 聊天室連線逾時，請稍後再試'));
+            }
+        }, 8000);
+
+        ws.onopen = () => {
+            ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
+            ws.send('PASS SCHMOOPIIE');
+            ws.send(`NICK justinfan${Math.floor(10000 + Math.random() * 89999)}`);
+            ws.send(`JOIN #${channel}`);
+            if (!settled) {
+                settled = true;
+                clearTimeout(timeoutId);
+                state.ytLive.isConnected = true;
+                state.ytLive.activePlatform = 'twitch';
+                state.ytLive.twitchWs = ws;
+                startYtCountdown(); updateYtModalStatusUI(); updateUIControls();
+                showToast(`已連線 Twitch #${channel}！將即時接收小奇點贊助留言`);
+                resolve();
+            }
+        };
+
+        ws.onmessage = (event) => {
+            const lines = String(event.data || '').split('\r\n');
+            let addedCount = 0;
+            lines.forEach((line) => {
+                if (!line) return;
+                if (line.startsWith('PING')) {
+                    try { ws.send('PONG :tmi.twitch.tv'); } catch {}
+                    return;
+                }
+                if (!line.startsWith('@') || !line.includes(' PRIVMSG ')) return;
+                const spaceIdx = line.indexOf(' ');
+                const tags = parseTwitchIrcTags(line.slice(1, spaceIdx));
+                const bits = Number(tags.bits || 0);
+                if (!bits || bits <= 0) return;
+
+                const msgId = tags.id ? `tw_${tags.id}` : `tw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+                if (state.ytLive.seenMessageIds[msgId]) return;
+                state.ytLive.seenMessageIds[msgId] = true;
+
+                const msgMatch = line.match(/ PRIVMSG #[^ ]+ :(.*)$/);
+                const rawMsg = msgMatch ? msgMatch[1].trim() : '';
+                const cleanMsg = rawMsg.replace(/\b[a-zA-Z]*cheer\d+\b/gi, '').replace(/\s+/g, ' ').trim() || rawMsg;
+                const author = tags['display-name'] || 'Twitch 觀眾';
+                const approxTwd = Math.round(bits * 0.33 * 100) / 100;
+
+                const r = enqueueSuperChatEntry({
+                    id: msgId,
+                    author,
+                    amount: `${bits.toLocaleString('en-US')} Bits`,
+                    currency: 'TWD',
+                    amountValue: approxTwd,
+                    message: cleanMsg,
+                    sourceLabel: 'Twitch 小奇點',
+                    isSticker: false
+                });
+                if (r.added) addedCount += r.count;
+            });
+            if (addedCount > 0) {
+                saveStateToStorage(); renderChamberCapsules(true); updateUIControls();
+                showToast(`收到並裝入 ${addedCount} 顆 Twitch 小奇點扭蛋！`);
+            }
+        };
+
+        ws.onerror = () => {
+            if (!settled) {
+                settled = true;
+                clearTimeout(timeoutId);
+                reject(new Error('無法連線至 Twitch 聊天室'));
+            }
+        };
+
+        ws.onclose = () => {
+            if (state.ytLive.twitchWs === ws && state.ytLive.isConnected) {
+                stopYtLivePolling();
+                showToast('Twitch 聊天室連線已中斷');
+            }
+        };
+    });
+}
+
+async function connectEcpayDonate(donateId) {
+    const res = await fetch('/api/ecpay-donate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ donateId })
+    });
+    let data = null;
+    try { data = await res.json(); } catch {}
+    if (!res.ok) {
+        if (res.status === 404 || res.status === 405) {
+            throw new Error('綠界串接需在正式網站（Cloudflare Pages）使用');
+        }
+        throw new Error(data?.error || `綠界連線失敗（HTTP ${res.status}）`);
+    }
+    const existing = Array.isArray(data?.donations) ? data.donations : [];
+    existing.forEach((d) => { if (d?.id) state.ytLive.seenMessageIds[`ecpay_${d.id}`] = true; });
+
+    state.ytLive.isConnected = true;
+    state.ytLive.activePlatform = 'ecpay';
+    state.ytLive.ecpayId = donateId;
+    state.ytLive.isInitialPoll = false;
+    startYtCountdown(); updateYtModalStatusUI(); updateUIControls();
+    showToast('已連線綠界贊助！將自動接收新的抖內留言');
+    state.ytLive.pollTimer = setTimeout(pollEcpayDonations, 5000);
+}
+
+async function pollEcpayDonations() {
+    if (!state.ytLive.isConnected || state.ytLive.activePlatform !== 'ecpay' || !state.ytLive.ecpayId) return;
+    try {
+        const res = await fetch('/api/ecpay-donate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ donateId: state.ytLive.ecpayId })
+        });
+        if (!res.ok) throw new Error('輪詢中斷');
+        const data = await res.json();
+        const donations = Array.isArray(data?.donations) ? data.donations : [];
+        let addedCount = 0;
+        donations.forEach((d) => {
+            if (!d?.id) return;
+            const key = `ecpay_${d.id}`;
+            if (state.ytLive.seenMessageIds[key]) return;
+            state.ytLive.seenMessageIds[key] = true;
+            const amtNum = Number(d.amount) || 0;
+            const r = enqueueSuperChatEntry({
+                id: key,
+                author: d.name || '綠界贊助觀眾',
+                amount: amtNum > 0 ? `NT$ ${amtNum.toLocaleString('en-US')}` : '綠界贊助',
+                currency: 'TWD',
+                amountValue: amtNum,
+                message: d.msg || '',
+                sourceLabel: '綠界贊助',
+                isSticker: false
+            });
+            if (r.added) addedCount += r.count;
+        });
+        if (addedCount > 0) {
+            saveStateToStorage(); renderChamberCapsules(true); updateUIControls();
+            showToast(`收到並裝入 ${addedCount} 顆綠界贊助扭蛋！`);
+        }
+        state.ytLive.pollTimer = setTimeout(pollEcpayDonations, 5000);
+    } catch {
+        stopYtLivePolling();
+        showToast('綠界贊助連線已中斷');
+    }
+}
+
 function stopYtLivePolling(keepExpiredState = false) {
-    state.ytLive.isConnected = false; state.ytLive.liveChatId = null; state.ytLive.isInitialPoll = true;
+    state.ytLive.isConnected = false; state.ytLive.activePlatform = null; state.ytLive.liveChatId = null; state.ytLive.ecpayId = null; state.ytLive.isInitialPoll = true;
+    if (state.ytLive.twitchWs) {
+        const oldWs = state.ytLive.twitchWs;
+        state.ytLive.twitchWs = null;
+        try { oldWs.close(); } catch {}
+    }
     if (!keepExpiredState) { state.ytLive.isExpired = false; state.ytLive.endTime = null; }
     if (state.ytLive.pollTimer) { clearTimeout(state.ytLive.pollTimer); state.ytLive.pollTimer = null; }
     if (state.ytLive.countdownTimer) { clearInterval(state.ytLive.countdownTimer); state.ytLive.countdownTimer = null; }
@@ -1588,6 +1903,7 @@ function enqueueSuperChatEntry(entry) {
             author: entry.author,
             amount: ballCount > 1 ? `${entry.amount} (${k}/${ballCount})` : entry.amount,
             message: entry.message,
+            sourceLabel: entry.sourceLabel || (entry.isSticker ? '超級貼圖' : 'Super Chat'),
             isSticker: Boolean(entry.isSticker),
             time: timeStr
         });
@@ -1614,12 +1930,12 @@ function addManualYtEntry(e) {
 function removeYtPoolItem(idx) { state.ytPool.splice(idx, 1); saveStateToStorage(); renderChamberCapsules(false); updateUIControls(); renderYtQueuePreview(); }
 function clearYtPool() {
     if (state.ytPool.length === 0) return;
-    openConfirmModal({ title: '確認清空 Super Chat 名單', message: `即將清空目前蛋艙中 ${state.ytPool.length} 筆待抽名單！`, confirmText: '確定清空', onConfirm: () => { state.ytPool = []; saveStateToStorage(); renderChamberCapsules(false); updateUIControls(); renderYtQueuePreview(); showToast('已清空待抽 Super Chat 名單'); } });
+    openConfirmModal({ title: '確認清空贊助留言名單', message: `即將清空目前蛋艙中 ${state.ytPool.length} 筆待抽名單！`, confirmText: '確定清空', onConfirm: () => { state.ytPool = []; saveStateToStorage(); renderChamberCapsules(false); updateUIControls(); renderYtQueuePreview(); showToast('已清空待抽贊助名單'); } });
 }
 function renderYtQueuePreview() {
     const listEl = document.getElementById('ytQueuePreviewList'), countEl = document.getElementById('ytQueueCountLabel');
     countEl.textContent = `${state.ytPool.length} 筆`;
-    if (state.ytPool.length === 0) { listEl.innerHTML = `<div class="text-center py-5 text-xs font-bold text-slate-400 bg-[#FAF4EA] rounded-xl border border-dashed border-slate-300">目前蛋艙內尚無 Super Chat 名單</div>`; return; }
+    if (state.ytPool.length === 0) { listEl.innerHTML = `<div class="text-center py-5 text-xs font-bold text-slate-400 bg-[#FAF4EA] rounded-xl border border-dashed border-slate-300">目前蛋艙內尚無贊助留言名單</div>`; return; }
     listEl.innerHTML = state.ytPool.map((sc, idx) => `<div class="flex items-center justify-between gap-2 bg-[#FAF4EA] px-3 py-2 rounded-xl border border-[#132A46]"><div class="min-w-0"><div class="flex items-center gap-1.5"><span class="text-xs font-black text-[#132A46] truncate">${escapeHtml(sc.author)}</span><span class="px-1.5 py-0.5 rounded bg-[#FDE68A] border border-[#132A46]/40 text-[10px] font-black text-[#132A46] shrink-0">${escapeHtml(sc.amount)}</span></div><div class="text-[11px] font-bold text-slate-500 truncate">${escapeHtml(sc.message || '（純贊助支持）')}</div></div><button type="button" onclick="removeYtPoolItem(${idx})" class="w-6 h-6 rounded-lg hover:bg-[#EF4444] text-slate-600 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer">×</button></div>`).join('');
 }
 
@@ -1645,15 +1961,15 @@ function showToast(msg) {
 const TUTORIAL_STEPS = [
     { tag: '頂部列功能', title: '切換扭蛋機樣式與配色', desc: '在視窗右上角可以自由切換「經典 / 復古」兩種機型與三款精選配色；隨時也能點擊「? 導覽」再次查看本教學。',
       visual: `<div class="flex items-center justify-center gap-2 bg-[#132A46] px-3 py-2.5 rounded-xl border-2 border-[#132A46]"><span class="px-2 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-black border border-white/25 inline-flex items-center gap-1"><span class="w-3.5 h-3.5 rounded-full bg-[#FDE68A] text-[#132A46] flex items-center justify-center text-[9px] font-black leading-none">?</span><span>導覽</span></span><span class="px-2.5 py-0.5 rounded-full bg-[#FDE68A] text-[#132A46] text-[11px] font-black">經典 / 復古</span><span class="flex items-center gap-1.5 bg-white/15 px-2 py-1 rounded-full"><span class="w-3 h-3 rounded-full" style="background:linear-gradient(135deg,#EF4444 55%,#FFF 55%);"></span><span class="w-3 h-3 rounded-full" style="background:linear-gradient(135deg,#86BE4B 55%,#CBD5E1 55%);"></span><span class="w-3 h-3 rounded-full" style="background:linear-gradient(135deg,#F3CA52 52%,#29B6D8 52%);"></span></span></div>` },
-    { tag: '機身銘牌切換', title: '一鍵切換「自訂模式 / YT 直播」', desc: '點擊扭蛋機左側的白色銘牌，就能在「自訂模式」與「YT 直播 Super Chat」之間快速切換，串接直播後即可自動匯入斗內與超級貼圖抽獎。',
-      visual: `<div class="flex items-center justify-center gap-3"><div class="px-3 py-1.5 rounded-lg bg-white border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#E2B87E]"></span><span class="text-xs font-black text-[#132A46]">自訂模式</span></div><span class="text-sm font-black text-[#0284C7]">⇄</span><div class="px-3 py-1.5 rounded-lg bg-white border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span><span class="text-xs font-black text-[#DC2626]">YT 直播</span></div></div>` },
+    { tag: '機身銘牌切換', title: '一鍵切換「自訂模式 / 直播贊助」', desc: '點擊扭蛋機左側的白色銘牌，就能在「自訂模式」與「直播贊助」之間快速切換，支援串接 YouTube、Twitch 小奇點與綠界贊助留言抽獎。',
+      visual: `<div class="flex items-center justify-center gap-3"><div class="px-3 py-1.5 rounded-lg bg-white border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#E2B87E]"></span><span class="text-xs font-black text-[#132A46]">自訂模式</span></div><span class="text-sm font-black text-[#0284C7]">⇄</span><div class="px-3 py-1.5 rounded-lg bg-white border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span><span class="text-xs font-black text-[#DC2626]">直播贊助</span></div></div>` },
     { tag: '看板與抽籤操作', title: '編輯主題看板與轉動扭蛋', desc: '點擊機台最上方的看板就能更換標題與裝飾圖示（Emoji）；填裝好內容後，轉動把手或按空白鍵（Space）就能轉出扭蛋並打開驚喜！',
       visual: `<div class="flex flex-col items-center gap-2"><div class="px-4 py-1.5 rounded-lg bg-[#132A46] text-white border-2 border-[#132A46] text-center"><div class="text-[8px] font-black tracking-widest text-[#E2B87E]">LUCKY GACHA</div><div class="text-xs font-black">✨ 今日幸運扭蛋 ✨</div></div><span class="text-[11px] font-bold text-slate-500">點擊看板可編輯標題與圖示 ・ 按 Space 快速轉蛋</span></div>` },
     { tag: '自訂模式進階', title: '使用「批量編輯」快速填裝', desc: '點擊右側蛋艙的「編輯」或機台上的「填裝」，再點「批量編輯」，只要用換行分隔（一行一顆扭蛋），就能一次匯入或修改大量抽籤選項！',
       visual: `<div class="flex flex-col items-center gap-1.5"><div class="w-full max-w-[210px] bg-[#FAF4EA] border-2 border-[#132A46] rounded-lg px-3 py-2 text-left text-[11px] font-bold text-[#132A46] leading-relaxed"><div>日式厚切豬排丼</div><div>濃郁豚骨拉麵</div><div>泰式打拋豬飯</div></div><span class="px-2.5 py-0.5 rounded-md bg-white border border-[#132A46] text-[10px] font-black text-[#132A46]">切換「批量編輯」・一行一顆</span></div>` },
-    { tag: '自訂模式進階', title: '開蛋後一鍵開啟「Google AI 延伸」', desc: '自訂模式打開扭蛋後，點擊左下角「Google AI 延伸」，系統會自動帶入你的看板主題與抽中項目開啟 Google AI 模式，幫你發想更多同情境的新點子！',
-      visual: `<div class="flex flex-col items-center gap-2"><div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] text-xs font-black text-[#132A46]"><span>✨ Google AI 延伸</span></div><span class="text-[11px] font-bold text-slate-500">免金鑰、一鍵開啟 Google AI 模式找靈感</span></div>` },
-    { tag: 'YT 直播專屬', title: '抽中 Super Chat 可「截圖留存」', desc: 'YT 直播模式下抽中觀眾並開蛋後，會自動顯示留言內容；點擊左下角「截圖留存」，即可產生精緻的紀念圖卡並另存圖片檔案！',
+    { tag: '自訂模式進階', title: '開蛋後一鍵「延伸內容」', desc: '自訂模式打開扭蛋後，點擊左下角「延伸內容」貼上免費 Gemini API Key，即可在彈窗內生出 4 個新點子並一鍵裝入蛋艙（也可改開 Google AI 模式找靈感）。',
+      visual: `<div class="flex flex-col items-center gap-2"><div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] text-xs font-black text-[#132A46]"><span>✨ 延伸內容</span></div><span class="text-[11px] font-bold text-slate-500">支援免費 Gemini 金鑰一鍵裝入蛋艙，或開 Google AI 模式</span></div>` },
+    { tag: '直播贊助專屬', title: '抽中贊助留言可「截圖留存」', desc: '直播贊助模式下抽中觀眾並開蛋後，會自動顯示贊助來源與留言內容；點擊左下角「截圖留存」，即可產生精緻的紀念圖卡並另存圖片檔案！',
       visual: `<div class="flex flex-col items-center gap-2"><div class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] text-xs font-black text-[#132A46]"><span>截圖留存</span></div><span class="text-[11px] font-bold text-slate-500">自動排版觀眾名稱、金額與留言成 PNG 圖卡</span></div>` }
 ];
 
@@ -1782,7 +2098,9 @@ Object.assign(window, {
     simulateSuperChat,
     openYtConfigModal,
     closeYtConfigModal,
+    setLivePlatform,
     toggleYtApiKeyVisibility,
+    toggleEcpayUrlVisibility,
     handleYtCurrencyChange,
     handleYtAmountFieldInput,
     setYtMinAmountPreset,
