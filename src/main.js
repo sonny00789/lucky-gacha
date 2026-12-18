@@ -433,7 +433,7 @@ function renderDesktopPoolTags() {
     if (!container) return;
     if (state.appMode === 'ytSuperChat') {
         if (state.ytPool.length === 0) {
-            container.innerHTML = `<span class="text-xs font-bold text-slate-400">尚無 Super Chat 名單，可點擊「+ 模擬 SC」或「串接直播」匯入</span>`;
+            container.innerHTML = `<span class="text-xs font-bold text-slate-400">尚無 Super Chat 名單，請點擊「串接直播」或點「管理」手動新增</span>`;
             return;
         }
         container.innerHTML = state.ytPool.map((sc) => `
@@ -690,7 +690,7 @@ function spinGachapon() {
     if (state.hasDroppedCapsule) { openDroppedCapsule(); return; }
     const activePool = getActivePool();
     if (activePool.length === 0) {
-        if (state.appMode === 'ytSuperChat') { showToast('目前尚無 Super Chat 名單，請先串接直播或點擊「+ 模擬 SC」'); openYtConfigModal(); }
+        if (state.appMode === 'ytSuperChat') { showToast('目前尚無 Super Chat 名單，請先串接直播或手動新增名單'); openYtConfigModal(); }
         else { showToast('蛋艙已空，請先填裝扭蛋'); openSettingsModal(); }
         return;
     }
@@ -794,8 +794,14 @@ function openDroppedCapsule() {
 
     document.getElementById('extendedContentPanel').classList.add('hidden');
     document.getElementById('extendedContentList').innerHTML = '';
+    const keyBox = document.getElementById('geminiKeySetupBox');
+    if (keyBox) keyBox.classList.add('hidden');
+    const changeKeyBtn = document.getElementById('changeGeminiKeyBtn');
+    if (changeKeyBtn) changeKeyBtn.classList.add('hidden');
+    const hintEl = document.getElementById('extendedPanelHint');
+    if (hintEl) hintEl.textContent = '';
     document.getElementById('extendContentBtn').disabled = false;
-    document.getElementById('extendBtnText').textContent = isYtSc ? '截圖留存' : 'Google AI 延伸';
+    document.getElementById('extendBtnText').textContent = isYtSc ? '截圖留存' : '延伸內容';
     document.getElementById('extendBtnIcon').innerHTML = isYtSc
         ? '<path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.65 0-3 1.35-3 3s1.35 3 3 3 3-1.35 3-3-1.35-3-3-3z"/>'
         : '<path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2L12 1Z"/>';
@@ -889,12 +895,207 @@ function closeRevealModal() {
     applyMachineAppearance(); updateUIControls();
 }
 
-function handleRevealSecondaryAction() {
-    if (state.currentDrawnSuperChat) captureSuperChatScreenshot();
-    else openGoogleAiModeExtend();
+const GEMINI_KEY_SESSION = 'gacha_gemini_api_key_session';
+
+function getGeminiApiKey() {
+    try { return (sessionStorage.getItem(GEMINI_KEY_SESSION) || '').trim(); } catch { return ''; }
 }
 
-// --- 使用 Google AI 模式（免費免金鑰，直接帶入主題與抽中項目搜尋延伸靈感） ---
+function setGeminiApiKey(key) {
+    try {
+        const clean = (key || '').trim();
+        if (clean) sessionStorage.setItem(GEMINI_KEY_SESSION, clean);
+        else sessionStorage.removeItem(GEMINI_KEY_SESSION);
+    } catch {}
+}
+
+function handleRevealSecondaryAction() {
+    if (state.currentDrawnSuperChat) captureSuperChatScreenshot();
+    else generateExtendedContent();
+}
+
+function toggleGeminiApiKeyVisibility() {
+    const input = document.getElementById('geminiApiKeyInput');
+    const showIcon = document.getElementById('geminiApiKeyEyeShow');
+    const hideIcon = document.getElementById('geminiApiKeyEyeHide');
+    if (!input) return;
+    const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    if (showIcon) showIcon.classList.toggle('hidden', isHidden);
+    if (hideIcon) hideIcon.classList.toggle('hidden', !isHidden);
+}
+
+function openGeminiKeySetup(noticeMsg = '') {
+    const panel = document.getElementById('extendedContentPanel');
+    const headerEl = document.getElementById('extendedPanelHeader');
+    const titleEl = document.getElementById('extendedPanelTitle');
+    const hintEl = document.getElementById('extendedPanelHint');
+    const keyBox = document.getElementById('geminiKeySetupBox');
+    const changeKeyBtn = document.getElementById('changeGeminiKeyBtn');
+    const listEl = document.getElementById('extendedContentList');
+    const input = document.getElementById('geminiApiKeyInput');
+
+    if (headerEl) headerEl.classList.remove('hidden');
+    if (titleEl) titleEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#0284C7]"></span><span>AI 延伸靈感設定</span>`;
+    if (hintEl) hintEl.textContent = '';
+    if (changeKeyBtn) changeKeyBtn.classList.add('hidden');
+    if (keyBox) keyBox.classList.remove('hidden');
+    if (panel) panel.classList.remove('hidden');
+    if (listEl) listEl.innerHTML = noticeMsg ? `<div class="py-1.5 px-2.5 rounded-lg bg-[#FEF3C7] border border-[#D97706] text-[11px] font-black text-[#92400E]">${escapeHtml(noticeMsg)}</div>` : '';
+    if (input) {
+        input.value = getGeminiApiKey();
+        setTimeout(() => input.focus(), 60);
+    }
+}
+
+function saveGeminiKeyAndExtend() {
+    const input = document.getElementById('geminiApiKeyInput');
+    const key = (input?.value || '').trim();
+    if (!key) {
+        showToast('請先貼上 Gemini API Key，或點下方改用 Google AI 模式');
+        input?.focus();
+        return;
+    }
+    setGeminiApiKey(key);
+    generateExtendedContent();
+}
+
+async function callGeminiExtendApi(apiKey, payload, withSearch = true) {
+    const body = withSearch ? payload : { ...payload, tools: undefined };
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    if (!response.ok) {
+        const err = new Error(`HTTP ${response.status}`);
+        err.status = response.status;
+        throw err;
+    }
+    return await response.json();
+}
+
+async function generateExtendedContent() {
+    if (!state.currentDrawnItem) return;
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+        openGeminiKeySetup();
+        return;
+    }
+
+    const btn = document.getElementById('extendContentBtn');
+    const btnText = document.getElementById('extendBtnText');
+    const panel = document.getElementById('extendedContentPanel');
+    const headerEl = document.getElementById('extendedPanelHeader');
+    const titleEl = document.getElementById('extendedPanelTitle');
+    const hintEl = document.getElementById('extendedPanelHint');
+    const keyBox = document.getElementById('geminiKeySetupBox');
+    const changeKeyBtn = document.getElementById('changeGeminiKeyBtn');
+    const listEl = document.getElementById('extendedContentList');
+
+    btn.disabled = true;
+    btnText.textContent = '延伸中...';
+    if (keyBox) keyBox.classList.add('hidden');
+    if (headerEl) headerEl.classList.remove('hidden');
+    if (titleEl) titleEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#0284C7]"></span><span>延伸靈感推薦</span>`;
+    if (hintEl) hintEl.textContent = '';
+    if (changeKeyBtn) changeKeyBtn.classList.remove('hidden');
+    panel.classList.remove('hidden');
+    listEl.innerHTML = `<div class="py-3 flex items-center justify-center gap-2 text-xs font-black text-[#0284C7]"><span class="w-2 h-2 rounded-full bg-[#0284C7] animate-bounce"></span><span class="w-2 h-2 rounded-full bg-[#0284C7] animate-bounce" style="animation-delay:0.15s"></span><span class="w-2 h-2 rounded-full bg-[#0284C7] animate-bounce" style="animation-delay:0.3s"></span><span>正在發想相關內容...</span></div>`;
+
+    const boardTitle = (state.marquee.mainTitle || '幸運扭蛋').trim();
+    const todayStr = new Date().toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric' });
+    const systemPrompt = `今天是 ${todayStr}。你是一個即時新聞時事、網路趨勢與同類觀點延伸助手。請務必優先參考近期台灣新聞、話題與 PTT、Dcard、Threads 等論壇討論，延伸出與使用者抽出的扭蛋項目具備「高度主題與情境關聯性」的 4 個全新選項。
+核心延伸原則：
+1. 所有 4 個延伸項目都必須緊扣「${boardTitle}」與原項目的實際情境。
+2. 至少要有 2～3 個明確呼應近期相關新聞事件或時事動態。
+3. 禁止字詞接龍，改以「同情境但不同字詞與新觀點」延伸。
+4. title 簡短好懂（2～6 字，最多 8 字）；detail 精簡白話（12～22 字）。使用繁體中文，不要使用 emoji。`;
+    const userQuery = `今天日期：${todayStr}\n主題看板：「${boardTitle}」\n抽出的扭蛋內容：「${state.currentDrawnItem}」\n請延伸出 4 個高度相關且不同字詞的新選項。`;
+
+    const payload = {
+        contents: [{ parts: [{ text: userQuery }] }],
+        tools: [{ google_search: {} }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+                type: 'OBJECT',
+                properties: {
+                    suggestions: {
+                        type: 'ARRAY',
+                        items: {
+                            type: 'OBJECT',
+                            properties: { title: { type: 'STRING' }, detail: { type: 'STRING' } },
+                            required: ['title', 'detail']
+                        }
+                    }
+                },
+                required: ['suggestions']
+            }
+        }
+    };
+
+    try {
+        let result;
+        try {
+            result = await callGeminiExtendApi(apiKey, payload, true);
+        } catch (firstErr) {
+            if (firstErr?.status === 400) {
+                result = await callGeminiExtendApi(apiKey, payload, false);
+            } else {
+                throw firstErr;
+            }
+        }
+        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawText) throw new Error('Empty response');
+        const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+        const items = (JSON.parse(cleaned).suggestions || []).slice(0, 4);
+        if (items.length === 0) throw new Error('No suggestions');
+
+        listEl.innerHTML = items.map((item) => `
+            <div class="bg-white border border-[#132A46] rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 hover:bg-[#E0F2FE]/50 transition-colors">
+                <div class="min-w-0">
+                    <div class="text-xs font-black text-[#132A46] truncate">${escapeHtml(item.title)}</div>
+                    <div class="text-[11px] font-bold text-slate-500 truncate">${escapeHtml(item.detail)}</div>
+                </div>
+                <button type="button" onclick="addExtendedIdeaToPool(this, ${JSON.stringify(item.title).replace(/"/g, '&quot;')})" class="shrink-0 px-2 py-1 rounded-md bg-[#E0F2FE] hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">+ 裝入</button>
+            </div>
+        `).join('');
+        btnText.textContent = '重新延伸';
+    } catch (err) {
+        if (err?.status === 401 || err?.status === 403) {
+            setGeminiApiKey('');
+            openGeminiKeySetup('金鑰無效或權限不足，請確認後重新貼上正確的 Gemini API Key。');
+            btnText.textContent = '延伸內容';
+        } else if (err?.status === 429) {
+            listEl.innerHTML = `<div class="py-2.5 text-center text-xs font-bold text-[#92400E]">此金鑰目前已達免費呼叫頻率上限，請稍等片刻再試，或<button type="button" onclick="openGoogleAiModeExtend()" class="underline text-[#0284C7] ml-1 cursor-pointer">改開 Google AI 模式 ↗</button></div>`;
+            btnText.textContent = '重試延伸';
+        } else {
+            listEl.innerHTML = `<div class="py-2.5 text-center text-xs font-bold text-slate-500">暫時無法取得延伸內容，請稍後再試或<button type="button" onclick="openGoogleAiModeExtend()" class="underline text-[#0284C7] ml-1 cursor-pointer">改開 Google AI 模式 ↗</button></div>`;
+            btnText.textContent = '重試延伸';
+        }
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function addExtendedIdeaToPool(btnEl, ideaTitle) {
+    if (!ideaTitle) return;
+    state.allItems.push(ideaTitle);
+    state.availablePool.push(ideaTitle);
+    syncItemColors();
+    saveStateToStorage();
+    renderChamberCapsules(false);
+    updateUIControls();
+    btnEl.textContent = '已裝入';
+    btnEl.disabled = true;
+    btnEl.className = 'shrink-0 px-2 py-1 rounded-md bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] opacity-80';
+    showToast(`已將「${ideaTitle}」裝入蛋艙`);
+}
+
+// --- 備用：使用 Google AI 模式（免金鑰直接開新分頁） ---
 function openGoogleAiModeExtend() {
     if (!state.currentDrawnItem) return;
     const boardTitle = (state.marquee.mainTitle || '幸運扭蛋').trim();
@@ -907,6 +1108,10 @@ function openGoogleAiModeExtend() {
 
 function toggleSuperChatMessagePanel() {
     const sc = state.currentDrawnSuperChat; if (!sc) return;
+    const keyBox = document.getElementById('geminiKeySetupBox');
+    if (keyBox) keyBox.classList.add('hidden');
+    const changeKeyBtn = document.getElementById('changeGeminiKeyBtn');
+    if (changeKeyBtn) changeKeyBtn.classList.add('hidden');
     document.getElementById('extendedPanelHeader').classList.remove('hidden');
     document.getElementById('extendedPanelTitle').innerHTML = `<span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span><span>${escapeHtml(sc.author)} 的${sc.isSticker ? '超級貼圖' : ' Super Chat 留言'}</span>`;
     document.getElementById('extendedPanelHint').textContent = sc.amount;
@@ -1125,15 +1330,15 @@ function updateYtDuplicateCardUI() {
         card.className = 'flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#FEF3C7] border-2 border-[#132A46] shadow-[3px_3px_0px_#132A46] cursor-pointer transition-all hover:-translate-y-0.5 select-none';
         if (iconBox) iconBox.className = 'w-8 h-8 rounded-xl bg-[#F59E0B] border-[1.5px] border-[#132A46] flex items-center justify-center text-white shrink-0 mt-0.5 transition-colors';
         if (hint) hint.textContent = '預設開啟：同一觀眾多次斗內或倍數加碼時，可重複裝入蛋艙。';
-        if (track) track.className = 'relative block w-11 h-6 rounded-full bg-[#F59E0B] border-2 border-[#132A46] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#0284C7]';
-        if (thumb) thumb.style.transform = 'translate(20px, -50%)';
+        if (track) track.className = 'relative flex items-center w-11 h-6 p-0.5 rounded-full bg-[#F59E0B] border-2 border-[#132A46] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#0284C7]';
+        if (thumb) thumb.style.transform = 'translateX(20px)';
         if (badge) { badge.textContent = '可重複入蛋'; badge.className = 'px-1.5 py-0.5 rounded border border-[#132A46] bg-[#F59E0B] text-[9px] font-black text-white leading-none whitespace-nowrap'; }
     } else {
         card.className = 'flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#F1F5F9] border-2 border-[#132A46] shadow-[3px_3px_0px_#132A46] cursor-pointer transition-all hover:-translate-y-0.5 select-none';
         if (iconBox) iconBox.className = 'w-8 h-8 rounded-xl bg-white border-[1.5px] border-[#132A46] flex items-center justify-center text-[#132A46] shrink-0 mt-0.5 transition-colors';
         if (hint) hint.textContent = '已關閉：待抽名單內每人限 1 顆，避免重複入蛋或洗版。';
-        if (track) track.className = 'relative block w-11 h-6 rounded-full bg-slate-300 border-2 border-[#132A46] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#0284C7]';
-        if (thumb) thumb.style.transform = 'translate(0px, -50%)';
+        if (track) track.className = 'relative flex items-center w-11 h-6 p-0.5 rounded-full bg-slate-300 border-2 border-[#132A46] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#0284C7]';
+        if (thumb) thumb.style.transform = 'translateX(0px)';
         if (badge) { badge.textContent = '每人限 1 顆'; badge.className = 'px-1.5 py-0.5 rounded border border-[#132A46] bg-white text-[9px] font-black text-[#132A46] leading-none whitespace-nowrap'; }
     }
 }
@@ -1554,6 +1759,11 @@ Object.assign(window, {
     crackOpenCapsule,
     closeRevealModal,
     handleRevealSecondaryAction,
+    saveGeminiKeyAndExtend,
+    openGeminiKeySetup,
+    toggleGeminiApiKeyVisibility,
+    openGoogleAiModeExtend,
+    addExtendedIdeaToPool,
     openHistoryModal,
     closeHistoryModal,
     setHistorySort,

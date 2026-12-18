@@ -1,15 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <title>幸運扭蛋機 Lucky Gacha</title>
-  <!-- Outer brand navy tile with subtle rounding -->
-  <rect x="8" y="8" width="240" height="240" rx="56" fill="#132A46" />
-  <!-- Gacha capsule outer ring -->
-  <circle cx="128" cy="128" r="88" fill="#FFFFFF" stroke="#000000" stroke-width="10" />
-  <!-- Bottom half sky-blue / coral split -->
-  <path d="M 40 128 A 88 88 0 0 0 216 128 Z" fill="#EF4444" stroke="#000000" stroke-width="10" stroke-linejoin="round" />
-  <!-- Center capsule seam -->
-  <line x1="40" y1="128" x2="216" y2="128" stroke="#000000" stroke-width="10" />
-  <!-- Center gold latch button -->
-  <circle cx="128" cy="128" r="22" fill="#FDE68A" stroke="#000000" stroke-width="9" />
-  <!-- Glossy top highlight -->
-  <ellipse cx="96" cy="84" rx="22" ry="11" transform="rotate(-28 96 84)" fill="#E0F2FE" />
+  <!-- Deep navy rounded tile matching Caelora Digital & Lucky Gacha frame -->
+  <rect x="0" y="0" width="256" height="256" rx="56" fill="#132A46"/>
+  <!-- Upper tilted dome shell (crisp white open capsule cap) -->
+  <g transform="translate(106 108) rotate(-28)">
+    <path d="M-70 0 A70 70 0 0 1 70 0 L48 0 A48 48 0 0 0 -48 0 Z" fill="#FFFFFF"/>
+    <rect x="-70" y="-12" width="140" height="16" rx="8" fill="#FFFFFF"/>
+  </g>
+  <!-- Lucky 4-point gold star popping out of the open gap -->
+  <path d="M188 46 L197 74 L225 83 L197 92 L188 120 L179 92 L151 83 L179 74 Z" fill="#FDE68A"/>
+  <!-- Lower solid capsule bowl (Lucky Gacha crimson red) -->
+  <g transform="translate(132 154) rotate(8)">
+    <path d="M-70 0 H70 A70 70 0 0 1 -70 0 Z" fill="#EF4444"/>
+    <path d="M-48 16 A52 52 0 0 0 24 44" fill="none" stroke="#FCA5A5" stroke-width="8" stroke-linecap="round" opacity="0.55"/>
+  </g>
 </svg>

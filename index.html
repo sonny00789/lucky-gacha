@@ -33,8 +33,8 @@
       content="免安裝即開即玩！支援自訂抽籤、經典／復古雙機型配色、YouTube 直播 Super Chat ＆超級貼圖自動入蛋抽獎與紀念卡留存。"
     />
     <meta property="og:url" content="https://gacha.caeloradigital.com/" />
-    <meta property="og:image" content="https://gacha.caeloradigital.com/og-cover.png?v=1" />
-    <meta property="og:image:secure_url" content="https://gacha.caeloradigital.com/og-cover.png?v=1" />
+    <meta property="og:image" content="https://gacha.caeloradigital.com/og-cover.png?v=2" />
+    <meta property="og:image:secure_url" content="https://gacha.caeloradigital.com/og-cover.png?v=2" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -47,7 +47,7 @@
       name="twitter:description"
       content="免安裝即開即玩！3D 復古質感扭蛋機，支援自訂抽籤與 YouTube 直播 Super Chat 自動入蛋抽獎！"
     />
-    <meta name="twitter:image" content="https://gacha.caeloradigital.com/og-cover.png?v=1" />
+    <meta name="twitter:image" content="https://gacha.caeloradigital.com/og-cover.png?v=2" />
     <meta name="twitter:image:alt" content="幸運扭蛋機 Lucky Gacha" />
 
     <!-- Structured Data (JSON-LD) -->
@@ -58,7 +58,7 @@
         "name": "幸運扭蛋機 Lucky Gacha",
         "alternateName": "線上扭蛋機抽籤工具",
         "url": "https://gacha.caeloradigital.com/",
-        "image": "https://gacha.caeloradigital.com/og-cover.png?v=1",
+        "image": "https://gacha.caeloradigital.com/og-cover.png?v=2",
         "description": "免安裝 3D 復古質感線上扭蛋機，支援自訂抽籤、YouTube 直播 Super Chat 與超級貼圖自動匯入抽獎、紀念卡另存與 Google AI 模式靈感延伸。",
         "applicationCategory": "EntertainmentApplication",
         "operatingSystem": "Web Browser (iOS, Android, Windows, macOS)",
@@ -423,9 +423,6 @@
                             </div>
 
                             <div class="flex items-center gap-1.5 shrink-0">
-                                <button type="button" onclick="simulateSuperChat()" title="模擬收到一筆 Super Chat" class="px-2 py-1 rounded-lg bg-[#FDE68A] hover:bg-[#FCD34D] active:translate-y-0.5 border-[1.5px] border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.16)] text-[11px] font-black text-[#132A46] transition-all cursor-pointer">
-                                    + 模擬 SC
-                                </button>
                                 <button type="button" onclick="openYtConfigModal()" class="px-2.5 py-1 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 border-[1.5px] border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.18)] text-[11px] font-black text-white transition-all cursor-pointer">
                                     串接直播
                                 </button>
@@ -613,14 +610,71 @@
                 </div>
             </div>
 
-            <div id="extendedContentPanel" class="hidden px-4 py-3 bg-[#FAF4EA] border-t-2 border-[#132A46] max-h-[210px] overflow-y-auto">
-                <div id="extendedPanelHeader" class="flex items-center justify-between mb-2">
+            <div id="extendedContentPanel" class="hidden px-4 py-3 bg-[#FAF4EA] border-t-2 border-[#132A46] max-h-[260px] overflow-y-auto">
+                <div id="extendedPanelHeader" class="flex items-center justify-between gap-2 mb-2">
                     <span id="extendedPanelTitle" class="inline-flex items-center gap-1.5 text-xs font-black text-[#132A46]">
                         <span class="w-2 h-2 rounded-full bg-[#0284C7]"></span>
                         <span>延伸靈感推薦</span>
                     </span>
-                    <span id="extendedPanelHint" class="text-[10px] font-black text-[#0284C7]"></span>
+                    <div class="flex items-center gap-1.5">
+                        <span id="extendedPanelHint" class="text-[10px] font-black text-[#0284C7]"></span>
+                        <button type="button" id="changeGeminiKeyBtn" onclick="openGeminiKeySetup()" class="hidden px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46]/35 text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">
+                            🔑 更換金鑰
+                        </button>
+                    </div>
                 </div>
+
+                <!-- 使用者自填免費 Gemini API Key 區塊 -->
+                <div id="geminiKeySetupBox" class="hidden space-y-2 mb-1">
+                    <label for="geminiApiKeyInput" class="block text-[11px] font-black text-[#132A46]">
+                        貼上免費 Gemini API Key（僅暫存本次分頁，關閉即自動清除）
+                    </label>
+                    <div class="flex items-center gap-1.5">
+                        <div class="relative flex-1 flex items-center">
+                            <input id="geminiApiKeyInput" type="password" autocomplete="off" placeholder="貼上 AIzaSy... 開頭的金鑰" onkeydown="if(event.key==='Enter'){event.preventDefault();saveGeminiKeyAndExtend();}" class="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-white border-2 border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                            <button type="button" onclick="toggleGeminiApiKeyVisibility()" title="顯示／隱藏金鑰" class="absolute right-1.5 p-1 rounded text-slate-500 hover:text-[#132A46] cursor-pointer">
+                                <svg id="geminiApiKeyEyeShow" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+                                <svg id="geminiApiKeyEyeHide" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                                    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>
+                                    <line x1="1" y1="1" x2="23" y2="23"/>
+                                </svg>
+                            </button>
+                        </div>
+                        <button type="button" onclick="saveGeminiKeyAndExtend()" class="shrink-0 px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white border-2 border-[#132A46] text-xs font-black transition-colors cursor-pointer">
+                            套用並延伸
+                        </button>
+                    </div>
+
+                    <details class="rounded-lg bg-white border border-[#132A46]/25 overflow-hidden group">
+                        <summary class="px-2.5 py-1.5 text-[11px] font-black text-[#0284C7] hover:bg-[#E0F2FE]/60 cursor-pointer select-none flex items-center justify-between list-none transition-colors">
+                            <span>❓ 沒有金鑰？點我看 3 步驟免費申請教學（約 1 分鐘）</span>
+                            <span class="text-[10px] text-[#132A46]/60 transition-transform group-open:rotate-180">▼</span>
+                        </summary>
+                        <div class="px-2.5 pb-2.5 pt-1.5 text-[11px] font-bold text-[#132A46]/85 leading-relaxed border-t border-[#132A46]/15 space-y-1">
+                            <ol class="list-decimal list-inside space-y-1">
+                                <li>打開 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline hover:text-[#0369A1]">Google AI Studio 金鑰頁 ↗</a> 並登入 Google 帳號。</li>
+                                <li>點選藍色的 <b>「建立 API 金鑰（Create API key）」</b>。</li>
+                                <li>複製跳出的 <code class="px-1 py-0.5 rounded bg-[#FAF4EA] text-[#132A46]">AIzaSy...</code> 金鑰貼到上方欄位即可使用！</li>
+                            </ol>
+                            <p class="text-[10px] text-slate-500 pt-0.5">
+                                💡 Google 提供免費額度，平常抽籤延伸非常夠用；金鑰僅存在本分頁，關閉即清除。
+                            </p>
+                        </div>
+                    </details>
+
+                    <div class="flex items-center justify-between pt-0.5">
+                        <span class="text-[10px] font-bold text-slate-500">不想申請金鑰？</span>
+                        <button type="button" onclick="openGoogleAiModeExtend()" class="text-[11px] font-black text-[#0284C7] hover:text-[#0369A1] underline cursor-pointer">
+                            改開 Google AI 模式看靈感 ↗
+                        </button>
+                    </div>
+                </div>
+
                 <div id="extendedContentList" class="space-y-1.5"></div>
             </div>
 
@@ -633,7 +687,7 @@
                         <svg id="extendBtnIcon" class="w-4 h-4 text-[#0284C7] shrink-0" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2L12 1Z"/>
                         </svg>
-                        <span id="extendBtnText">Google AI 延伸</span>
+                        <span id="extendBtnText">延伸內容</span>
                     </button>
                     <button type="button" onclick="closeRevealModal()" class="flex-1 py-2.5 px-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer">
                         繼續扭蛋
@@ -851,7 +905,7 @@
                                     <li>複製跳出的 <code class="px-1 py-0.5 rounded bg-[#FAF4EA] text-[#132A46]">AIzaSy...</code> 金鑰貼到上方欄位就能連線！</li>
                                 </ol>
                                 <p class="text-[10px] text-slate-500 pt-0.5">
-                                    💡 免費額度每日 10,000 點，單場直播非常夠用；不想申請也能先按下方「＋模擬 SC」免費試玩。
+                                    💡 免費額度每日 10,000 點，單場直播非常夠用；金鑰僅存在本分頁，關閉即自動清除。
                                 </p>
                             </div>
                         </details>
@@ -942,9 +996,6 @@
                     <div class="p-3 rounded-xl bg-[#E0F2FE]/45 border border-[#132A46] space-y-2">
                         <div class="flex items-center justify-between gap-2">
                             <label for="ytDurationMinutesInput" class="text-xs font-black text-[#132A46]">限時串接（分鐘，0 為不限時）</label>
-                            <button type="button" onclick="simulateYtCountdownTest(15)" class="px-2 py-0.5 rounded-md bg-[#FDE68A] hover:bg-[#FCD34D] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors shrink-0 cursor-pointer">
-                                模擬限時 (15秒)
-                            </button>
                         </div>
                         <input id="ytDurationMinutesInput" type="number" min="0" step="1" value="0" placeholder="0" class="w-full px-3 py-1.5 rounded-lg bg-white border-[1.5px] border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
                         <div class="flex items-center gap-1.5 flex-wrap">
@@ -980,8 +1031,8 @@
 
                         <div class="flex flex-col items-end gap-1 shrink-0">
                             <input id="ytAllowDuplicateCheckbox" type="checkbox" checked onchange="handleYtAllowDuplicateChange()" class="sr-only peer">
-                            <span id="ytAllowDuplicateSwitchTrack" class="relative block w-11 h-6 rounded-full bg-[#F59E0B] border-2 border-[#132A46] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#0284C7]">
-                                <span id="ytAllowDuplicateSwitchThumb" class="absolute top-1/2 -translate-y-1/2 left-[2px] w-4 h-4 rounded-full bg-white border-[1.5px] border-[#132A46] transition-transform" style="transform: translate(20px, -50%);"></span>
+                            <span id="ytAllowDuplicateSwitchTrack" class="relative flex items-center w-11 h-6 p-0.5 rounded-full bg-[#F59E0B] border-2 border-[#132A46] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#0284C7]">
+                                <span id="ytAllowDuplicateSwitchThumb" class="block w-4 h-4 rounded-full bg-white border-[1.5px] border-[#132A46] transition-transform" style="transform: translateX(20px);"></span>
                             </span>
                             <span id="ytAllowDuplicateStatusBadge" class="px-1.5 py-0.5 rounded border border-[#132A46] bg-[#F59E0B] text-[9px] font-black text-white leading-none whitespace-nowrap">可重複入蛋</span>
                         </div>
@@ -1013,9 +1064,7 @@
             </div>
 
             <div class="px-4 py-2.5 bg-[#FAF4EA] border-b border-[#132A46]/20 flex items-center justify-between gap-2 shrink-0">
-                <button type="button" onclick="simulateSuperChat(); renderYtQueuePreview();" class="px-2.5 py-1 rounded-lg bg-[#FDE68A] hover:bg-[#FCD34D] border border-[#132A46] text-xs font-black text-[#132A46] transition-colors cursor-pointer">
-                    + 模擬一筆 SC
-                </button>
+                <span class="text-[11px] font-black text-[#132A46]/70">待抽 Super Chat 清單</span>
                 <button type="button" onclick="clearYtPool()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FEE2E2] text-[#DC2626] border border-[#132A46] text-xs font-black transition-colors cursor-pointer">
                     清空名單
                 </button>
