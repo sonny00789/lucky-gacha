@@ -631,11 +631,11 @@
                 <!-- 使用者自填免費 Gemini API Key 區塊 -->
                 <div id="geminiKeySetupBox" class="hidden space-y-2 mb-1">
                     <label for="geminiApiKeyInput" class="block text-[11px] font-black text-[#132A46]">
-                        貼上免費 Gemini API Key（僅暫存本次分頁，關閉即自動清除）
+                        貼上 Gemini 小鑰匙（只留在這頁，關掉就不見）
                     </label>
                     <div class="flex items-center gap-1.5">
                         <div class="relative flex-1 flex items-center">
-                            <input id="geminiApiKeyInput" type="password" autocomplete="off" placeholder="貼上 AIzaSy... 或 AQ.... 開頭的金鑰" onkeydown="if(event.key==='Enter'){event.preventDefault();saveGeminiKeyAndExtend();}" class="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-white border-2 border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                            <input id="geminiApiKeyInput" type="password" autocomplete="off" placeholder="把 AIzaSy... 或 AQ.... 金鑰貼在這裡" onkeydown="if(event.key==='Enter'){event.preventDefault();saveGeminiKeyAndExtend();}" class="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-white border-2 border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
                             <button type="button" onclick="toggleGeminiApiKeyVisibility()" title="顯示／隱藏金鑰" class="absolute right-1.5 p-1 rounded text-slate-500 hover:text-[#132A46] cursor-pointer">
                                 <svg id="geminiApiKeyEyeShow" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
@@ -650,31 +650,31 @@
                             </button>
                         </div>
                         <button type="button" onclick="saveGeminiKeyAndExtend()" class="shrink-0 px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white border-2 border-[#132A46] text-xs font-black transition-colors cursor-pointer">
-                            套用並延伸
+                            存好並延伸
                         </button>
                     </div>
 
                     <details class="rounded-lg bg-white border border-[#132A46]/25 overflow-hidden group">
                         <summary class="px-2.5 py-1.5 text-[11px] font-black text-[#0284C7] hover:bg-[#E0F2FE]/60 cursor-pointer select-none flex items-center justify-between list-none transition-colors">
-                            <span>❓ 沒有金鑰？點我看 3 步驟免費申請教學（約 1 分鐘）</span>
+                            <span>還沒領鑰匙？點我看 3 步驟免費領（約 1 分鐘）</span>
                             <span class="text-[10px] text-[#132A46]/60 transition-transform group-open:rotate-180">▼</span>
                         </summary>
                         <div class="px-2.5 pb-2.5 pt-1.5 text-[11px] font-bold text-[#132A46]/85 leading-relaxed border-t border-[#132A46]/15 space-y-1">
                             <ol class="list-decimal list-inside space-y-1">
-                                <li>打開 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline hover:text-[#0369A1]">Google AI Studio 金鑰頁 ↗</a> 並登入 Google 帳號。</li>
-                                <li>點選藍色的 <b>「建立 API 金鑰（Create API key）」</b>。</li>
-                                <li>複製跳出的金鑰（<code class="px-1 py-0.5 rounded bg-[#FAF4EA] text-[#132A46]">AIzaSy...</code> 或 <code class="px-1 py-0.5 rounded bg-[#FAF4EA] text-[#132A46]">AQ....</code> 皆支援）貼到上方欄位即可使用！</li>
+                                <li>點開 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline hover:text-[#0369A1]">Google AI Studio 金鑰頁 ↗</a> 登入 Google 帳號。</li>
+                                <li>按藍色的 <b>「建立 API 金鑰（Create API key）」</b>。</li>
+                                <li>複製那串 <code class="px-1 py-0.5 rounded bg-[#FAF4EA] text-[#132A46]">AIzaSy...</code> 或 <code class="px-1 py-0.5 rounded bg-[#FAF4EA] text-[#132A46]">AQ....</code> 開頭的文字貼回上面就能用！</li>
                             </ol>
                             <p class="text-[10px] text-slate-500 pt-0.5">
-                                💡 Google 提供免費額度，平常抽籤延伸非常夠用；金鑰僅存在本分頁，關閉即清除。
+                                Google 免費額度平常抽籤很夠用，鑰匙只留在你的瀏覽器裡。
                             </p>
                         </div>
                     </details>
 
                     <div class="flex items-center justify-between pt-0.5">
-                        <span class="text-[10px] font-bold text-slate-500">不想申請金鑰？</span>
+                        <span class="text-[10px] font-bold text-slate-500">不想領鑰匙？</span>
                         <button type="button" onclick="openGoogleAiModeExtend()" class="text-[11px] font-black text-[#0284C7] hover:text-[#0369A1] underline cursor-pointer">
-                            改開 Google AI 模式看靈感 ↗
+                            直接去 Google AI 模式找靈感 ↗
                         </button>
                     </div>
                 </div>
@@ -895,9 +895,9 @@
                         </div>
 
                         <div>
-                            <label for="ytApiKeyInput" class="block text-xs font-black text-[#132A46] mb-1">YouTube Data API v3 Key（僅暫存本次分頁，關閉即自動清除）</label>
+                            <label for="ytApiKeyInput" class="block text-xs font-black text-[#132A46] mb-1">YouTube API 金鑰（只留在這頁，關掉就不見）</label>
                             <div class="relative flex items-center">
-                                <input id="ytApiKeyInput" type="password" autocomplete="off" placeholder="貼上 AIzaSy... 開頭的金鑰" class="w-full pl-3 pr-10 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
+                                <input id="ytApiKeyInput" type="password" autocomplete="off" placeholder="把 AIzaSy... 金鑰貼在這裡" class="w-full pl-3 pr-10 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
                                 <button type="button" onclick="toggleYtApiKeyVisibility()" title="顯示／隱藏 API Key" class="absolute right-2 p-1 rounded-lg text-slate-500 hover:text-[#132A46] hover:bg-white/80 transition-colors cursor-pointer">
                                     <svg id="ytApiKeyEyeShow" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
                                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
@@ -913,18 +913,18 @@
                             </div>
                             <details class="mt-2 rounded-xl bg-[#F8FAFC] border border-[#132A46]/25 overflow-hidden group">
                                 <summary class="px-3 py-2 text-[11px] font-black text-[#0284C7] hover:bg-[#E0F2FE]/60 cursor-pointer select-none flex items-center justify-between list-none transition-colors">
-                                    <span>❓ 沒有金鑰？點我看 4 步驟免費申請教學（約 2 分鐘）</span>
+                                    <span>還沒領金鑰？點我看 4 步驟免費申請（約 2 分鐘）</span>
                                     <span class="text-[10px] text-[#132A46]/60 transition-transform group-open:rotate-180">▼</span>
                                 </summary>
                                 <div class="px-3 pb-3 pt-1.5 text-[11px] font-bold text-[#132A46]/85 leading-relaxed border-t border-[#132A46]/15 space-y-1.5 bg-white">
                                     <ol class="list-decimal list-inside space-y-1">
-                                        <li>打開 <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline hover:text-[#0369A1]">Google Cloud 控制台 ↗</a> 登入 Google 帳號，點左上角「選取專案 → 新增專案」隨意取名建立。</li>
-                                        <li>前往 <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline hover:text-[#0369A1]">YouTube Data API v3 頁面 ↗</a>，點藍色的 <b>「啟用」</b>。</li>
+                                        <li>點開 <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline hover:text-[#0369A1]">Google Cloud 控制台 ↗</a> 登入 Google 帳號，在左上角建一個新專案。</li>
+                                        <li>前往 <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline hover:text-[#0369A1]">YouTube Data API v3 頁面 ↗</a>，按藍色的 <b>「啟用」</b>。</li>
                                         <li>前往 <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline hover:text-[#0369A1]">憑證頁面 ↗</a>，點上方 <b>「＋建立憑證 → API 金鑰」</b>。</li>
-                                        <li>複製跳出的 <code class="px-1 py-0.5 rounded bg-[#FAF4EA] text-[#132A46]">AIzaSy...</code> 金鑰貼到上方欄位就能連線！</li>
+                                        <li>複製跳出來的 <code class="px-1 py-0.5 rounded bg-[#FAF4EA] text-[#132A46]">AIzaSy...</code> 金鑰貼到上面就能連線！</li>
                                     </ol>
                                     <p class="text-[10px] text-slate-500 pt-0.5">
-                                        💡 免費額度每日 10,000 點，單場直播非常夠用；金鑰僅存在本分頁，關閉即自動清除。
+                                        每天有 10,000 點免費額度，開一整場台都很夠用；金鑰只留在這頁，關掉就會清掉。
                                     </p>
                                 </div>
                             </details>
@@ -934,20 +934,20 @@
                     <!-- 來源 2：Twitch 直播 -->
                     <div id="livePanelTwitch" class="hidden space-y-2">
                         <div>
-                            <label for="twitchChannelInput" class="block text-xs font-black text-[#132A46] mb-1">Twitch 直播網址或頻道名稱（免申請 API Key）</label>
-                            <input id="twitchChannelInput" type="text" placeholder="例如：https://www.twitch.tv/頻道ID 或直接輸入頻道ID" class="w-full px-3 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
+                            <label for="twitchChannelInput" class="block text-xs font-black text-[#132A46] mb-1">Twitch 直播網址或頻道名稱（免金鑰）</label>
+                            <input id="twitchChannelInput" type="text" placeholder="例如：https://www.twitch.tv/頻道ID 或直接打頻道ID" class="w-full px-3 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
                         </div>
                         <div class="p-2.5 rounded-xl bg-[#F5F3FF] border border-[#7C3AED]/30 text-[11px] font-bold text-[#4C1D95] leading-relaxed">
-                            💜 <b>即時監聽 Twitch 小奇點（Cheer / Bits）</b>：不需登入或申請金鑰，直接貼上公開頻道網址即可即時接收觀眾送出的小奇點與留言！（金額換算約 100 Bits ≈ NT$33）
+                            不用登入也不用申請金鑰，貼上公開頻道網址就能抓聊天室的小奇點（Cheer / Bits）留言！（約 100 Bits ≈ NT$33）
                         </div>
                     </div>
 
                     <!-- 來源 3：綠界贊助（ECPay，未開通頻道收益化也能用） -->
                     <div id="livePanelEcpay" class="hidden space-y-2">
                         <div>
-                            <label for="ecpayUrlInput" class="block text-xs font-black text-[#132A46] mb-1">綠界贊助通知網址（AlertBox）或收款 ID（僅暫存本次分頁）</label>
+                            <label for="ecpayUrlInput" class="block text-xs font-black text-[#132A46] mb-1">綠界贊助通知網址（AlertBox）或收款 ID</label>
                             <div class="relative flex items-center">
-                                <input id="ecpayUrlInput" type="password" autocomplete="off" placeholder="貼上 https://payment.ecpay.com.tw/Broadcaster/AlertBox/..." class="w-full pl-3 pr-10 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
+                                <input id="ecpayUrlInput" type="password" autocomplete="off" placeholder="把 https://payment.ecpay.com.tw/Broadcaster/AlertBox/... 貼在這裡" class="w-full pl-3 pr-10 py-2 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
                                 <button type="button" onclick="toggleEcpayUrlVisibility()" title="顯示／隱藏綠界網址" class="absolute right-2 p-1 rounded-lg text-slate-500 hover:text-[#132A46] hover:bg-white/80 transition-colors cursor-pointer">
                                     <svg id="ecpayUrlEyeShow" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
                                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
@@ -963,17 +963,17 @@
                             </div>
                             <details class="mt-2 rounded-xl bg-[#ECFDF5] border border-[#059669]/30 overflow-hidden group">
                                 <summary class="px-3 py-2 text-[11px] font-black text-[#047857] hover:bg-[#D1FAE5]/70 cursor-pointer select-none flex items-center justify-between list-none transition-colors">
-                                    <span>❓ 未開通收益化也能用！點我看綠界贊助通知網址取得步驟</span>
+                                    <span>頻道還沒開收益化？點我看怎麼拿綠界通知網址</span>
                                     <span class="text-[10px] text-[#047857]/70 transition-transform group-open:rotate-180">▼</span>
                                 </summary>
                                 <div class="px-3 pb-3 pt-1.5 text-[11px] font-bold text-[#132A46]/85 leading-relaxed border-t border-[#059669]/20 space-y-1.5 bg-white">
                                     <ol class="list-decimal list-inside space-y-1">
-                                        <li>登入 <a href="https://vendor.ecpay.com.tw/" target="_blank" rel="noopener noreferrer" class="text-[#047857] underline hover:text-[#065F46]">綠界科技廠商後台 ↗</a> → 左側選單「<b>收款與管理 → 實況主收款設定</b>」。</li>
-                                        <li>找到「<b>贊助通知網址（OBS 瀏覽器來源）</b>」，格式會像 <code class="px-1 py-0.5 rounded bg-[#FAF4EA] text-[#132A46]">.../Broadcaster/AlertBox/xxxxx</code>。</li>
-                                        <li>複製整段網址貼到上方欄位，按「開始連線」就能即時把綠界抖內留言裝進扭蛋機！</li>
+                                        <li>登入 <a href="https://vendor.ecpay.com.tw/" target="_blank" rel="noopener noreferrer" class="text-[#047857] underline hover:text-[#065F46]">綠界科技廠商後台 ↗</a>，點左側「<b>收款與管理 → 實況主收款設定</b>」。</li>
+                                        <li>複製裡面的「<b>贊助通知網址（OBS 瀏覽器來源）</b>」，長得像 <code class="px-1 py-0.5 rounded bg-[#FAF4EA] text-[#132A46]">.../Broadcaster/AlertBox/xxxxx</code>。</li>
+                                        <li>把網址貼回上面按「開始連線」，新進來的綠界抖內就會自動進蛋艙！</li>
                                     </ol>
                                     <p class="text-[10px] text-slate-500 pt-0.5">
-                                        💡 網址只會暫存在本次分頁，關閉即清除；連線後僅接收新送出的贊助留言。
+                                        網址只留在這頁，關掉就會清掉；連上後只會抓新進來的贊助留言。
                                     </p>
                                 </div>
                             </details>
