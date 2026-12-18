@@ -1,6 +1,27 @@
 // Cloudflare Pages Function: /api/extend
-// Supports BOTH Google AI Studio keys (AIzaSy...) and Vertex AI Express Mode keys (AQ....)
-// Never stores or logs the user's API key; simply forwards the request server-to-server to avoid browser CORS blocks.
+// Calls Google AI Studio Gemini API (gemini-3.5-flash-lite) for both AQ. and AIzaSy... keys.
+// Never stores or logs the user's API key.
+
+async function requestModel(model, apiKey, payload) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    let upstream = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+
+    // If 400 (e.g. google_search + JSON schema conflict), retry once without tools
+    if (upstream.status === 400 && payload.tools) {
+        const fallbackPayload = { ...payload };
+        delete fallbackPayload.tools;
+        upstream = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(fallbackPayload)
+        });
+    }
+    return upstream;
+}
 
 export async function onRequestPost(context) {
     try {
@@ -15,27 +36,9 @@ export async function onRequestPost(context) {
             });
         }
 
-        const isVertexExpress = apiKey.startsWith('AQ.');
-        const endpoint = isVertexExpress
-            ? `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`
-            : `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-        // First try with payload as-is (with google_search tool)
-        let upstream = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-
-        // If 400 (e.g. search grounding + JSON schema conflict on some accounts), retry without tools
-        if (upstream.status === 400 && payload.tools) {
-            const fallbackPayload = { ...payload };
-            delete fallbackPayload.tools;
-            upstream = await fetch(endpoint, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(fallbackPayload)
-            });
+        let upstream = await requestModel('gemini-3.5-flash-lite', apiKey, payload);
+        if (upstream.status === 404) {
+            upstream = await requestModel('gemini-2.5-flash', apiKey, payload);
         }
 
         const text = await upstream.text();

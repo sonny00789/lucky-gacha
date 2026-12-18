@@ -962,9 +962,8 @@ function saveGeminiKeyAndExtend() {
 
 async function callGeminiExtendApi(apiKey, payload, withSearch = true) {
     const body = withSearch ? payload : { ...payload, tools: undefined };
-    const isVertexExpress = apiKey.startsWith('AQ.');
 
-    // Prefer our Cloudflare Pages Function (/api/extend) so BOTH AIzaSy... and AQ.... (Vertex AI Express Mode) work without browser CORS blocks
+    // Prefer our Cloudflare Pages Function (/api/extend)
     try {
         const proxyRes = await fetch('/api/extend', {
             method: 'POST',
@@ -981,11 +980,10 @@ async function callGeminiExtendApi(apiKey, payload, withSearch = true) {
         }
     } catch (proxyErr) {
         if (proxyErr?.status) throw proxyErr;
-        if (isVertexExpress) throw proxyErr;
     }
 
-    // Local dev fallback for AIzaSy... keys when Pages Functions aren't running
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    // Local dev fallback directly to Google AI Studio (supports both AQ. and AIzaSy... keys)
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
     const response = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
