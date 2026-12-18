@@ -148,8 +148,8 @@ function initIntroVideo() {
 
 function maybeShowFirstTimeTutorial() {
     try {
-        if (!localStorage.getItem('gacha_tutorial_seen_v1')) {
-            setTimeout(() => openTutorialModal(0, false), 180);
+        if (!localStorage.getItem('gacha_tutorial_seen_v2')) {
+            setTimeout(() => openTutorialModal(0, true), 180);
         }
     } catch {}
 }
@@ -1072,8 +1072,19 @@ async function generateExtendedContent() {
     };
 
     try {
-        const result = await callGeminiExtendApi(apiKey, payload, false);
-        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        let result = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                result = await callGeminiExtendApi(apiKey, payload, false);
+                break;
+            } catch (reqErr) {
+                const retryable = !reqErr?.status || reqErr.status === 500 || reqErr.status === 502 || reqErr.status === 503 || reqErr.status === 504;
+                if (!retryable || attempt === 1) throw reqErr;
+                await new Promise((r) => setTimeout(r, 800));
+            }
+        }
+        const parts = result?.candidates?.[0]?.content?.parts || [];
+        const rawText = (parts.find((p) => p && !p.thought && typeof p.text === 'string') || parts[0])?.text;
         if (!rawText) throw new Error('Empty response');
         const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
         const items = (JSON.parse(cleaned).suggestions || []).slice(0, 4);
@@ -1958,48 +1969,225 @@ function showToast(msg) {
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.classList.add('opacity-0', 'translate-y-2'); toast.classList.remove('opacity-100', 'translate-y-0'); }, 2200);
 }
 
-const TUTORIAL_STEPS = [
-    { tag: '頂部列功能', title: '切換扭蛋機樣式與配色', desc: '在視窗右上角可以自由切換「經典 / 復古」兩種機型與三款精選配色；隨時也能點擊「? 導覽」再次查看本教學。',
-      visual: `<div class="flex items-center justify-center gap-2 bg-[#132A46] px-3 py-2.5 rounded-xl border-2 border-[#132A46]"><span class="px-2 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-black border border-white/25 inline-flex items-center gap-1"><span class="w-3.5 h-3.5 rounded-full bg-[#FDE68A] text-[#132A46] flex items-center justify-center text-[9px] font-black leading-none">?</span><span>導覽</span></span><span class="px-2.5 py-0.5 rounded-full bg-[#FDE68A] text-[#132A46] text-[11px] font-black">經典 / 復古</span><span class="flex items-center gap-1.5 bg-white/15 px-2 py-1 rounded-full"><span class="w-3 h-3 rounded-full" style="background:linear-gradient(135deg,#EF4444 55%,#FFF 55%);"></span><span class="w-3 h-3 rounded-full" style="background:linear-gradient(135deg,#86BE4B 55%,#CBD5E1 55%);"></span><span class="w-3 h-3 rounded-full" style="background:linear-gradient(135deg,#F3CA52 52%,#29B6D8 52%);"></span></span></div>` },
-    { tag: '機身銘牌切換', title: '一鍵切換「自訂模式 / 直播贊助」', desc: '點擊扭蛋機左側的白色銘牌，就能在「自訂模式」與「直播贊助」之間快速切換，支援串接 YouTube、Twitch 小奇點與綠界贊助留言抽獎。',
-      visual: `<div class="flex items-center justify-center gap-3"><div class="px-3 py-1.5 rounded-lg bg-white border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#E2B87E]"></span><span class="text-xs font-black text-[#132A46]">自訂模式</span></div><span class="text-sm font-black text-[#0284C7]">⇄</span><div class="px-3 py-1.5 rounded-lg bg-white border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span><span class="text-xs font-black text-[#DC2626]">直播贊助</span></div></div>` },
-    { tag: '看板與抽籤操作', title: '編輯主題看板與轉動扭蛋', desc: '點擊機台最上方的看板就能更換標題與裝飾圖示（Emoji）；填裝好內容後，轉動把手或按空白鍵（Space）就能轉出扭蛋並打開驚喜！',
-      visual: `<div class="flex flex-col items-center gap-2"><div class="px-4 py-1.5 rounded-lg bg-[#132A46] text-white border-2 border-[#132A46] text-center"><div class="text-[8px] font-black tracking-widest text-[#E2B87E]">LUCKY GACHA</div><div class="text-xs font-black">✨ 今日幸運扭蛋 ✨</div></div><span class="text-[11px] font-bold text-slate-500">點擊看板可編輯標題與圖示 ・ 按 Space 快速轉蛋</span></div>` },
-    { tag: '自訂模式進階', title: '使用「批量編輯」快速填裝', desc: '點擊右側蛋艙的「編輯」或機台上的「填裝」，再點「批量編輯」，只要用換行分隔（一行一顆扭蛋），就能一次匯入或修改大量抽籤選項！',
-      visual: `<div class="flex flex-col items-center gap-1.5"><div class="w-full max-w-[210px] bg-[#FAF4EA] border-2 border-[#132A46] rounded-lg px-3 py-2 text-left text-[11px] font-bold text-[#132A46] leading-relaxed"><div>日式厚切豬排丼</div><div>濃郁豚骨拉麵</div><div>泰式打拋豬飯</div></div><span class="px-2.5 py-0.5 rounded-md bg-white border border-[#132A46] text-[10px] font-black text-[#132A46]">切換「批量編輯」・一行一顆</span></div>` },
-    { tag: '自訂模式進階', title: '開蛋後一鍵「延伸內容」', desc: '自訂模式打開扭蛋後，點擊左下角「延伸內容」貼上免費 Gemini API Key，即可在彈窗內生出 4 個新點子並一鍵裝入蛋艙（也可改開 Google AI 模式找靈感）。',
-      visual: `<div class="flex flex-col items-center gap-2"><div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] text-xs font-black text-[#132A46]"><span>✨ 延伸內容</span></div><span class="text-[11px] font-bold text-slate-500">支援免費 Gemini 金鑰一鍵裝入蛋艙，或開 Google AI 模式</span></div>` },
-    { tag: '直播贊助專屬', title: '抽中贊助留言可「截圖留存」', desc: '直播贊助模式下抽中觀眾並開蛋後，會自動顯示贊助來源與留言內容；點擊左下角「截圖留存」，即可產生精緻的紀念圖卡並另存圖片檔案！',
-      visual: `<div class="flex flex-col items-center gap-2"><div class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#FAF4EA] border-2 border-[#132A46] text-xs font-black text-[#132A46]"><span>截圖留存</span></div><span class="text-[11px] font-bold text-slate-500">自動排版觀眾名稱、金額與留言成 PNG 圖卡</span></div>` }
-];
-
+const TOTAL_TUTORIAL_STEPS = 4;
 let currentTutorialStep = 0;
+let isTutorialRequired = false;
+let tutorialLivePlatform = 'youtube';
 
-function openTutorialModal(stepIndex = 0) {
-    currentTutorialStep = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, stepIndex));
+function openTutorialModal(stepIndex = 0, forceRequired = false) {
+    isTutorialRequired = Boolean(forceRequired);
+    currentTutorialStep = Math.max(0, Math.min(TOTAL_TUTORIAL_STEPS - 1, stepIndex));
+    tutorialLivePlatform = state.ytConfig.platform || 'youtube';
     const skipBtn = document.getElementById('tutorialSkipBtn');
-    if (skipBtn) skipBtn.classList.remove('hidden');
+    if (skipBtn) skipBtn.classList.toggle('hidden', isTutorialRequired);
     renderTutorialStep();
     const m = document.getElementById('tutorialModal'); m.classList.remove('hidden'); m.classList.add('flex');
 }
+
+function setTutorialLivePlatform(platform) {
+    tutorialLivePlatform = platform === 'twitch' ? 'twitch' : (platform === 'ecpay' ? 'ecpay' : 'youtube');
+    state.ytConfig.platform = tutorialLivePlatform;
+    saveStateToStorage();
+    renderTutorialStep();
+}
+
+function toggleTutorialInputVisibility(inputId) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    input.type = input.type === 'password' ? 'text' : 'password';
+}
+
+function saveTutorialGeminiKey() {
+    const input = document.getElementById('tutGeminiKeyInput');
+    const key = (input?.value || '').trim();
+    if (!key) { showToast('請先貼上免費 Gemini API Key'); input?.focus(); return; }
+    setGeminiApiKey(key);
+    showToast('已儲存 Gemini API Key！開蛋後可直接點「延伸內容」');
+    renderTutorialStep();
+}
+
+function saveTutorialLiveSetup() {
+    if (tutorialLivePlatform === 'youtube') {
+        const url = (document.getElementById('tutYtUrlInput')?.value || '').trim();
+        const key = (document.getElementById('tutYtKeyInput')?.value || '').trim();
+        if (!url && !key) { showToast('請輸入 YouTube 直播網址或 API Key'); return; }
+        if (url) state.ytConfig.videoUrlOrId = url;
+        if (key) state.ytConfig.apiKey = key;
+    } else if (tutorialLivePlatform === 'twitch') {
+        const ch = (document.getElementById('tutTwitchInput')?.value || '').trim();
+        if (!ch) { showToast('請輸入 Twitch 頻道網址或名稱'); return; }
+        state.ytConfig.twitchChannel = ch;
+    } else if (tutorialLivePlatform === 'ecpay') {
+        const ecpay = (document.getElementById('tutEcpayInput')?.value || '').trim();
+        if (!ecpay) { showToast('請貼上綠界贊助通知網址（AlertBox）'); return; }
+        state.ytConfig.ecpayUrl = ecpay;
+    }
+    state.ytConfig.platform = tutorialLivePlatform;
+    saveStateToStorage();
+    showToast('已幫你存好直播贊助設定！之後切到「直播贊助」即可直接連線');
+    renderTutorialStep();
+}
+
+function getLiveConfigSummaryLabel() {
+    if (state.ytConfig.videoUrlOrId && state.ytConfig.apiKey) return '已填妥（YouTube）';
+    if (state.ytConfig.twitchChannel) return '已填妥（Twitch）';
+    if (state.ytConfig.ecpayUrl) return '已填妥（綠界贊助）';
+    return '';
+}
+
 function renderTutorialStep() {
-    const step = TUTORIAL_STEPS[currentTutorialStep];
-    document.getElementById('tutorialStepBadge').textContent = `${currentTutorialStep + 1} / ${TUTORIAL_STEPS.length}`;
-    document.getElementById('tutorialContentBody').innerHTML = `
-        <div class="inline-flex self-center items-center px-2.5 py-0.5 rounded-full bg-[#E0F2FE] border border-[#132A46] text-[10px] font-black text-[#132A46]">${step.tag}</div>
-        <div class="py-3 px-2 rounded-xl bg-white border-2 border-[#132A46]">${step.visual}</div>
-        <div class="text-center space-y-1"><h3 class="text-base font-black text-[#132A46]">${step.title}</h3><p class="text-xs font-bold text-slate-600 leading-relaxed">${step.desc}</p></div>`;
-    document.getElementById('tutorialDots').innerHTML = TUTORIAL_STEPS.map((_, idx) => `<button type="button" onclick="goToTutorialStep(${idx})" aria-label="第 ${idx + 1} 步" class="h-2 rounded-full transition-all cursor-pointer ${idx === currentTutorialStep ? 'w-5 bg-[#0284C7]' : 'w-2 bg-slate-300 hover:bg-slate-400'}"></button>`).join('');
+    document.getElementById('tutorialStepBadge').textContent = `${currentTutorialStep + 1} / ${TOTAL_TUTORIAL_STEPS}`;
+    const bodyEl = document.getElementById('tutorialContentBody');
+    const hasGeminiKey = Boolean(getGeminiApiKey());
+    const liveSummary = getLiveConfigSummaryLabel();
+
+    if (currentTutorialStep === 0) {
+        bodyEl.innerHTML = `
+            <div class="inline-flex self-center items-center px-3 py-0.5 rounded-full bg-[#E0F2FE] border border-[#132A46] text-[11px] font-black text-[#132A46]">歡迎來玩扭蛋</div>
+            <div class="text-center space-y-1.5">
+                <h3 class="text-lg font-black text-[#132A46]">這台扭蛋機有點不一樣</h3>
+                <p class="text-xs font-bold text-slate-600 leading-relaxed">除了把選項裝進去轉一轉，它還藏了兩個好玩的功能：開蛋後會幫你生出新點子，直播時也能直接把觀眾放進蛋艙抽獎！</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-white border-2 border-[#132A46] grid grid-cols-2 gap-2.5">
+                <div class="p-3 rounded-xl bg-[#E0F2FE]/80 border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] text-center flex flex-col items-center gap-1.5">
+                    <span class="w-8 h-8 rounded-full bg-[#0284C7] border-[1.5px] border-[#132A46] flex items-center justify-center text-white">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+                    </span>
+                    <div class="text-xs font-black text-[#132A46]">開蛋找靈感</div>
+                    <div class="text-[10.5px] font-bold text-slate-600 leading-snug">接上免費金鑰就能幫你延伸新話題與新選項</div>
+                </div>
+                <div class="p-3 rounded-xl bg-[#FDE68A]/85 border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] text-center flex flex-col items-center gap-1.5">
+                    <span class="w-8 h-8 rounded-full bg-[#132A46] border-[1.5px] border-[#132A46] flex items-center justify-center text-[#FDE68A]">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/></svg>
+                    </span>
+                    <div class="text-xs font-black text-[#132A46]">直播贊助抽獎</div>
+                    <div class="text-[10.5px] font-bold text-slate-600 leading-snug">支援 YT、Twitch、綠界，抽中還能存紀念卡</div>
+                </div>
+            </div>`;
+    } else if (currentTutorialStep === 1) {
+        bodyEl.innerHTML = `
+            <div class="inline-flex self-center items-center px-3 py-0.5 rounded-full bg-[#E0F2FE] border border-[#132A46] text-[11px] font-black text-[#132A46]">亮點 1・AI 延伸靈感</div>
+            <div class="text-center space-y-1">
+                <h3 class="text-base font-black text-[#132A46]">開蛋後自動生出 4 個新點子</h3>
+                <p class="text-xs font-bold text-slate-600 leading-relaxed">打開扭蛋後點「延伸內容」，就能依主題延伸 4 個新選項並一鍵「＋裝入」蛋艙！現在就能先貼上免費 Gemini 金鑰：</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-white border-2 border-[#132A46] space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <label for="tutGeminiKeyInput" class="text-[11px] font-black text-[#132A46]">免費 Gemini API Key（僅暫存本次分頁）</label>
+                    ${hasGeminiKey ? '<span class="px-2 py-0.5 rounded-full bg-[#D1FAE5] border border-[#059669] text-[10px] font-black text-[#047857]">✓ 已設定</span>' : ''}
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <div class="relative flex-1 flex items-center">
+                        <input id="tutGeminiKeyInput" type="password" autocomplete="off" value="${escapeHtml(getGeminiApiKey())}" placeholder="貼上 AIzaSy... 或 AQ.... 開頭的金鑰" class="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
+                        <button type="button" onclick="toggleTutorialInputVisibility('tutGeminiKeyInput')" title="顯示／隱藏金鑰" class="absolute right-1.5 p-1 text-slate-500 hover:text-[#132A46] cursor-pointer text-[11px] font-black">👁</button>
+                    </div>
+                    <button type="button" onclick="saveTutorialGeminiKey()" class="shrink-0 px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white border-2 border-[#132A46] text-xs font-black transition-colors cursor-pointer">儲存</button>
+                </div>
+                <details class="rounded-lg bg-[#F8FAFC] border border-[#132A46]/25 overflow-hidden group">
+                    <summary class="px-2.5 py-1.5 text-[11px] font-black text-[#0284C7] hover:bg-[#E0F2FE]/60 cursor-pointer select-none flex items-center justify-between list-none">
+                        <span>❓ 沒有金鑰？點我看 3 步驟免費申請教學（約 1 分鐘）</span>
+                        <span class="text-[10px] text-[#132A46]/60 transition-transform group-open:rotate-180">▼</span>
+                    </summary>
+                    <div class="px-2.5 pb-2.5 pt-1.5 text-[11px] font-bold text-[#132A46]/85 leading-relaxed border-t border-[#132A46]/15 bg-white">
+                        <ol class="list-decimal list-inside space-y-1">
+                            <li>打開 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline">Google AI Studio 金鑰頁 ↗</a> 並登入 Google 帳號。</li>
+                            <li>點選藍色的 <b>「建立 API 金鑰（Create API key）」</b>。</li>
+                            <li>複製金鑰（<code class="px-1 rounded bg-[#FAF4EA]">AIzaSy...</code> 或 <code class="px-1 rounded bg-[#FAF4EA]">AQ....</code> 皆支援）貼到上方按儲存！</li>
+                        </ol>
+                    </div>
+                </details>
+                <p class="text-[10px] font-bold text-slate-500">💡 暫時不填也沒關係，直接按「下一步」即可，之後開蛋時也能補填或改開 Google AI 模式。</p>
+            </div>`;
+    } else if (currentTutorialStep === 2) {
+        const p = tutorialLivePlatform;
+        const tabCls = (key) => key === p
+            ? 'py-1 px-2 rounded-md text-[11px] font-black bg-[#132A46] text-[#FDE68A] cursor-pointer'
+            : 'py-1 px-2 rounded-md text-[11px] font-black text-[#132A46]/75 hover:bg-white/70 cursor-pointer';
+        let fieldsHtml = '';
+        if (p === 'youtube') {
+            fieldsHtml = `
+                <input id="tutYtUrlInput" type="text" value="${escapeHtml(state.ytConfig.videoUrlOrId || '')}" placeholder="YouTube 直播網址（例如 https://youtube.com/watch?v=...）" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
+                <div class="relative flex items-center">
+                    <input id="tutYtKeyInput" type="password" autocomplete="off" value="${escapeHtml(state.ytConfig.apiKey || '')}" placeholder="YouTube Data API v3 Key（AIzaSy...）" class="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
+                    <button type="button" onclick="toggleTutorialInputVisibility('tutYtKeyInput')" title="顯示／隱藏金鑰" class="absolute right-1.5 p-1 text-slate-500 hover:text-[#132A46] cursor-pointer text-[11px] font-black">👁</button>
+                </div>
+                <details class="rounded-lg bg-[#F8FAFC] border border-[#132A46]/25 overflow-hidden group">
+                    <summary class="px-2.5 py-1.5 text-[10.5px] font-black text-[#0284C7] cursor-pointer select-none flex items-center justify-between list-none">
+                        <span>❓ 如何免費申請 YouTube API Key？</span>
+                        <span class="text-[10px] transition-transform group-open:rotate-180">▼</span>
+                    </summary>
+                    <div class="px-2.5 pb-2 pt-1 text-[10.5px] font-bold text-[#132A46]/85 border-t border-[#132A46]/15 bg-white">
+                        到 <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline">Google Cloud 啟用 YouTube Data API v3 ↗</a>，再到 <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline">憑證頁建立 API 金鑰 ↗</a> 貼上即可。
+                    </div>
+                </details>`;
+        } else if (p === 'twitch') {
+            fieldsHtml = `
+                <input id="tutTwitchInput" type="text" value="${escapeHtml(state.ytConfig.twitchChannel || '')}" placeholder="Twitch 頻道網址或 ID（免申請 API Key！）" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
+                <p class="text-[10.5px] font-bold text-[#4C1D95] bg-[#F5F3FF] border border-[#7C3AED]/25 rounded-lg px-2.5 py-1.5">💜 免登入、免金鑰！貼上公開頻道網址即可即時接收小奇點（Cheer / Bits）贊助留言。</p>`;
+        } else {
+            fieldsHtml = `
+                <div class="relative flex items-center">
+                    <input id="tutEcpayInput" type="password" autocomplete="off" value="${escapeHtml(state.ytConfig.ecpayUrl || '')}" placeholder="貼上綠界贊助通知網址（AlertBox）" class="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-[#FAF4EA] border-2 border-[#132A46] focus:bg-white focus:outline-none text-xs font-bold text-[#132A46]">
+                    <button type="button" onclick="toggleTutorialInputVisibility('tutEcpayInput')" title="顯示／隱藏網址" class="absolute right-1.5 p-1 text-slate-500 hover:text-[#132A46] cursor-pointer text-[11px] font-black">👁</button>
+                </div>
+                <p class="text-[10.5px] font-bold text-[#047857] bg-[#ECFDF5] border border-[#059669]/25 rounded-lg px-2.5 py-1.5">💚 未開通頻道收益化也能用！到 <a href="https://vendor.ecpay.com.tw/" target="_blank" rel="noopener noreferrer" class="underline">綠界廠商後台 ↗</a>「實況主收款設定」複製贊助通知網址貼上即可。</p>`;
+        }
+        bodyEl.innerHTML = `
+            <div class="inline-flex self-center items-center px-3 py-0.5 rounded-full bg-[#FDE68A] border border-[#132A46] text-[11px] font-black text-[#132A46]">亮點 2・直播與贊助抽獎</div>
+            <div class="text-center space-y-1">
+                <h3 class="text-base font-black text-[#132A46]">觀眾斗內自動入蛋，抽中還能存圖卡</h3>
+                <p class="text-xs font-bold text-slate-600 leading-relaxed">切換扭蛋機左側銘牌到「直播贊助」，就能即時匯入 YouTube、Twitch 小奇點或綠界贊助留言：</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-white border-2 border-[#132A46] space-y-2">
+                <div class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#FAF4EA] border border-[#132A46]/30">
+                    <button type="button" onclick="setTutorialLivePlatform('youtube')" class="${tabCls('youtube')}">YouTube</button>
+                    <button type="button" onclick="setTutorialLivePlatform('twitch')" class="${tabCls('twitch')}">Twitch</button>
+                    <button type="button" onclick="setTutorialLivePlatform('ecpay')" class="${tabCls('ecpay')}">綠界贊助</button>
+                </div>
+                ${fieldsHtml}
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                    <span class="text-[10px] font-bold text-slate-500">${liveSummary ? `✓ ${liveSummary}` : '沒開台可直接按「下一步」'}</span>
+                    <button type="button" onclick="saveTutorialLiveSetup()" class="shrink-0 px-3 py-1 rounded-lg bg-[#132A46] hover:bg-[#0284C7] text-white text-[11px] font-black transition-colors cursor-pointer">先存起來</button>
+                </div>
+            </div>`;
+    } else {
+        bodyEl.innerHTML = `
+            <div class="inline-flex self-center items-center px-3 py-0.5 rounded-full bg-[#D1FAE5] border border-[#132A46] text-[11px] font-black text-[#132A46]">準備開轉！</div>
+            <div class="text-center space-y-1.5">
+                <h3 class="text-lg font-black text-[#132A46]">一切就緒，開始轉出好運吧！</h3>
+                <p class="text-xs font-bold text-slate-600 leading-relaxed">點上方看板可改標題、點「＋填裝」可批量編輯選項，右上角也能隨時切換經典／復古機型、配色或點「? 導覽」重看教學。</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-white border-2 border-[#132A46] space-y-2">
+                <div class="flex items-center justify-between text-xs font-black">
+                    <span class="text-[#132A46]">✨ AI 延伸靈感金鑰</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] border ${hasGeminiKey ? 'bg-[#D1FAE5] border-[#059669] text-[#047857]' : 'bg-[#FAF4EA] border-slate-300 text-slate-500'}">${hasGeminiKey ? '✓ 已完成設定' : '尚未設定（可隨時補填）'}</span>
+                </div>
+                <div class="flex items-center justify-between text-xs font-black border-t border-slate-100 pt-2">
+                    <span class="text-[#132A46]">📡 直播與贊助串接</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] border ${liveSummary ? 'bg-[#D1FAE5] border-[#059669] text-[#047857]' : 'bg-[#FAF4EA] border-slate-300 text-slate-500'}">${liveSummary ? `✓ ${liveSummary}` : '尚未設定（開台時再連）'}</span>
+                </div>
+            </div>`;
+    }
+
+    document.getElementById('tutorialDots').innerHTML = Array.from({ length: TOTAL_TUTORIAL_STEPS }).map((_, idx) => {
+        const canJump = !isTutorialRequired || idx <= currentTutorialStep;
+        return `<button type="button" ${canJump ? `onclick="goToTutorialStep(${idx})"` : 'disabled'} aria-label="第 ${idx + 1} 步" class="h-2 rounded-full transition-all ${idx === currentTutorialStep ? 'w-6 bg-[#0284C7]' : (canJump ? 'w-2 bg-slate-300 hover:bg-slate-400 cursor-pointer' : 'w-2 bg-slate-200 cursor-not-allowed')}"></button>`;
+    }).join('');
     const prevBtn = document.getElementById('tutorialPrevBtn');
     prevBtn.disabled = currentTutorialStep === 0; prevBtn.classList.toggle('opacity-40', currentTutorialStep === 0); prevBtn.classList.toggle('cursor-not-allowed', currentTutorialStep === 0);
-    document.getElementById('tutorialNextBtn').textContent = currentTutorialStep === TUTORIAL_STEPS.length - 1 ? '開始使用' : '下一步';
+    document.getElementById('tutorialNextBtn').textContent = currentTutorialStep === TOTAL_TUTORIAL_STEPS - 1 ? '開始使用' : '下一步';
 }
-function goToTutorialStep(idx) { currentTutorialStep = idx; renderTutorialStep(); }
+function goToTutorialStep(idx) {
+    if (isTutorialRequired && idx > currentTutorialStep) return;
+    currentTutorialStep = Math.max(0, Math.min(TOTAL_TUTORIAL_STEPS - 1, idx));
+    renderTutorialStep();
+}
 function prevTutorialStep() { if (currentTutorialStep > 0) { currentTutorialStep--; renderTutorialStep(); } }
-function nextTutorialStep() { if (currentTutorialStep < TUTORIAL_STEPS.length - 1) { currentTutorialStep++; renderTutorialStep(); } else finishTutorial(); }
+function nextTutorialStep() { if (currentTutorialStep < TOTAL_TUTORIAL_STEPS - 1) { currentTutorialStep++; renderTutorialStep(); } else finishTutorial(); }
 function finishTutorial() {
+    isTutorialRequired = false;
     const m = document.getElementById('tutorialModal'); m.classList.add('hidden'); m.classList.remove('flex');
-    try { localStorage.setItem('gacha_tutorial_seen_v1', '1'); } catch {}
+    try { localStorage.setItem('gacha_tutorial_seen_v2', '1'); localStorage.setItem('gacha_tutorial_seen_v1', '1'); } catch {}
 }
 
 function escapeHtml(text) { const d = document.createElement('div'); d.textContent = text; return d.innerHTML; }
@@ -2027,7 +2215,7 @@ document.addEventListener('keydown', (e) => {
 
     if (e.key === 'Escape') {
         if (companyOpen) { closeCompanyModal(); return; }
-        if (tutorialOpen) { finishTutorial(); return; }
+        if (tutorialOpen) { if (!isTutorialRequired) finishTutorial(); return; }
         if (screenshotOpen) { closeScreenshotPreviewModal(); return; }
         if (confirmOpen) { closeConfirmModal(); return; }
         if (marqueeOpen) closeMarqueeModal();
@@ -2061,6 +2249,10 @@ Object.assign(window, {
     prevTutorialStep,
     nextTutorialStep,
     finishTutorial,
+    setTutorialLivePlatform,
+    toggleTutorialInputVisibility,
+    saveTutorialGeminiKey,
+    saveTutorialLiveSetup,
     setMachineStyle,
     setTheme,
     openMarqueeModal,

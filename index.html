@@ -1224,23 +1224,23 @@
         </div>
     </div>
 
-    <!-- 彈窗 8：首次進入使用小教學（操作導覽） -->
+    <!-- 彈窗 8：首次進入強制操作導覽（4 步：亮點介紹＋AI/直播金鑰串接） -->
     <div id="tutorialModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/65 backdrop-blur-xs">
-        <div class="bg-white w-full max-w-[420px] rounded-[22px] shadow-[6px_6px_0px_#132A46] flex flex-col border-[2.5px] border-[#132A46] overflow-hidden">
+        <div class="bg-white w-full max-w-[440px] max-h-[90dvh] rounded-[22px] shadow-[6px_6px_0px_#132A46] flex flex-col border-[2.5px] border-[#132A46] overflow-hidden">
             <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
                 <div class="flex items-center gap-2">
                     <span class="w-2.5 h-2.5 rounded-full bg-[#FDE68A]"></span>
                     <span class="text-xs font-black tracking-wide">快速操作小教學</span>
-                    <span id="tutorialStepBadge" class="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-black text-[#FDE68A]">1 / 6</span>
+                    <span id="tutorialStepBadge" class="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-black text-[#FDE68A]">1 / 4</span>
                 </div>
-                <button type="button" id="tutorialSkipBtn" onclick="finishTutorial()" title="略過導覽" class="px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-[10px] font-black text-white transition-colors cursor-pointer">
+                <button type="button" id="tutorialSkipBtn" onclick="finishTutorial()" title="略過導覽" class="hidden px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-[10px] font-black text-white transition-colors cursor-pointer">
                     略過
                 </button>
             </div>
 
-            <div id="tutorialContentBody" class="p-5 bg-[#FAF4EA] min-h-[210px] flex flex-col justify-center gap-3.5"></div>
+            <div id="tutorialContentBody" class="p-4 sm:p-5 bg-[#FAF4EA] min-h-[240px] flex-1 overflow-y-auto flex flex-col gap-3"></div>
 
-            <div class="flex items-center justify-center gap-1.5 py-2 bg-[#FAF4EA] border-t border-[#132A46]/10" id="tutorialDots"></div>
+            <div class="flex items-center justify-center gap-1.5 py-2 bg-[#FAF4EA] border-t border-[#132A46]/10 shrink-0" id="tutorialDots"></div>
 
             <div class="p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 flex items-center gap-2.5 shrink-0">
                 <button type="button" id="tutorialPrevBtn" onclick="prevTutorialStep()" class="flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-[#FAF4EA] active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.16)] transition-all cursor-pointer">

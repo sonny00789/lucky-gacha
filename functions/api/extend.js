@@ -1,24 +1,38 @@
 // Cloudflare Pages Function: /api/extend
 // Calls Google AI Studio Gemini API (gemini-3.5-flash-lite) for both AQ. and AIzaSy... keys.
-// Never stores or logs the user's API key.
+// Automatically retries transient 5xx (e.g. 503 high demand) responses. Never stores or logs the user's API key.
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function requestModel(model, apiKey, payload) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    let upstream = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-    });
+    const maxAttempts = 3;
+    let upstream = null;
 
-    // If 400 (e.g. google_search + JSON schema conflict), retry once without tools
-    if (upstream.status === 400 && payload.tools) {
-        const fallbackPayload = { ...payload };
-        delete fallbackPayload.tools;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
         upstream = await fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(fallbackPayload)
+            body: JSON.stringify(payload)
         });
+
+        // If 400 (e.g. google_search + JSON schema conflict), retry once without tools
+        if (upstream.status === 400 && payload.tools) {
+            const fallbackPayload = { ...payload };
+            delete fallbackPayload.tools;
+            upstream = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(fallbackPayload)
+            });
+        }
+
+        if (upstream.status !== 500 && upstream.status !== 502 && upstream.status !== 503 && upstream.status !== 504) {
+            return upstream;
+        }
+        if (attempt < maxAttempts - 1) {
+            await sleep(700 * (attempt + 1));
+        }
     }
     return upstream;
 }
