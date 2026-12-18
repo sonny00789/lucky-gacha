@@ -1037,7 +1037,6 @@ async function generateExtendedContent() {
 
     const payload = {
         contents: [{ role: 'user', parts: [{ text: userQuery }] }],
-        tools: [{ google_search: {} }],
         systemInstruction: { parts: [{ text: systemPrompt }] },
         generationConfig: {
             responseMimeType: 'application/json',
@@ -1059,16 +1058,7 @@ async function generateExtendedContent() {
     };
 
     try {
-        let result;
-        try {
-            result = await callGeminiExtendApi(apiKey, payload, true);
-        } catch (firstErr) {
-            if (firstErr?.status === 400) {
-                result = await callGeminiExtendApi(apiKey, payload, false);
-            } else {
-                throw firstErr;
-            }
-        }
+        const result = await callGeminiExtendApi(apiKey, payload, false);
         const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!rawText) throw new Error('Empty response');
         const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
