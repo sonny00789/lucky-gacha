@@ -56,14 +56,20 @@
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "幸運扭蛋機 Lucky Gacha",
-        "alternateName": "線上扭蛋機抽籤工具",
+        "alternateName": ["線上扭蛋機抽籤工具", "Lucky Gacha"],
         "url": "https://gacha.caeloradigital.com/",
         "image": "https://gacha.caeloradigital.com/og-cover.png?v=3",
-        "description": "免安裝 3D 復古質感線上扭蛋機，支援自訂抽籤、YouTube 直播 Super Chat 與超級貼圖自動匯入抽獎、紀念卡另存與 Google AI 模式靈感延伸。",
+        "description": "免安裝 3D 復古質感免費線上扭蛋機，支援自訂抽籤（午餐、運勢、派對抽獎）、YouTube Super Chat、Twitch 小奇點與綠界（ECPay）贊助留言自動入蛋抽獎、紀念卡另存與 AI 靈感延伸。",
         "applicationCategory": "EntertainmentApplication",
         "operatingSystem": "Web Browser (iOS, Android, Windows, macOS)",
         "inLanguage": "zh-Hant",
         "isAccessibleForFree": true,
+        "featureList": [
+          "3D 經典與復古雙機型線上扭蛋機，支援自訂題庫與批量匯入",
+          "支援 YouTube Super Chat、Twitch 小奇點（Bits）與綠界（ECPay）贊助留言即時入蛋抽獎",
+          "可自訂最低門檻金額、倍數加碼、限時倒數與重複入蛋規則",
+          "一鍵輸出 PNG 紀念卡截圖，並支援接上 Gemini 金鑰進行開蛋靈感延伸"
+        ],
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -72,8 +78,45 @@
         "publisher": {
           "@type": "Organization",
           "name": "曜映數位科技 Caelora Digital",
-          "email": "contact@caeloradigital.com"
+          "email": "contact@caeloradigital.com",
+          "sameAs": [
+            "https://gacha.caeloradigital.com/",
+            "https://gts.caeloradigital.com/",
+            "https://wipesub.com/"
+          ]
         }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "幸運扭蛋機支援哪些直播與贊助抽獎平台？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "支援 YouTube 直播 Super Chat 與超級貼圖、Twitch 聊天室小奇點（Cheer / Bits，免金鑰）以及綠界科技（ECPay）贊助通知（AlertBox），未開通收益化的頻道也能即時互動抽獎。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "幸運扭蛋機需要安裝或付費嗎？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "完全免費且免安裝，手機與電腦打開網頁即可自訂抽籤選項或串接直播留言，個人 API 金鑰與設定皆僅保存在使用者本機瀏覽器中。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "抽完獎後可以保留結果或分享嗎？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "可以。系統會自動記錄所有轉出歷史，並提供一鍵另存高畫質 PNG 紀念卡，方便創作者或觀眾收藏與分享。"
+            }
+          }
+        ]
       }
     </script>
 
@@ -478,14 +521,14 @@
                     </p>
                 </div>
 
-                <div class="bg-white px-5 py-3.5">
-                    <div class="flex items-center justify-between mb-2.5">
+                <div class="bg-white px-5 py-3">
+                    <div class="flex items-center justify-between mb-2">
                         <span class="text-[10px] font-black text-[#132A46]/70 tracking-[0.14em] uppercase">作品方向</span>
-                        <span class="text-[10px] font-mono font-bold text-slate-400">02 WORKS</span>
+                        <span class="text-[10px] font-mono font-bold text-slate-400">03 WORKS</span>
                     </div>
 
                     <div class="divide-y divide-[#132A46]/15">
-                        <div class="pb-3.5 flex items-start gap-3">
+                        <div class="pb-2.5 flex items-start gap-3">
                             <div class="w-7 h-7 rounded-lg bg-[#FAF4EA] border border-[#132A46]/25 flex items-center justify-center shrink-0 mt-0.5 text-[#132A46]">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                                     <circle cx="12" cy="12" r="9"/>
@@ -494,18 +537,18 @@
                             </div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                                    <h4 class="text-[13.5px] font-black text-[#132A46] leading-snug">派對與品牌互動輕遊戲</h4>
+                                    <h4 class="text-[13px] font-black text-[#132A46] leading-snug">派對與品牌互動輕遊戲</h4>
                                     <a href="https://gts.caeloradigital.com/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 px-2.5 py-0.5 bg-[#132A46] hover:bg-[#0284C7] text-white rounded-full text-[11px] font-black transition-colors shrink-0">
                                         <span>gts.caeloradigital.com ↗</span>
                                     </a>
                                 </div>
-                                <p class="text-[12px] font-medium text-slate-600 mt-1 leading-[1.6]">
+                                <p class="text-[11.5px] font-medium text-slate-600 mt-0.5 leading-[1.55]">
                                     免安裝網頁小遊戲與品牌聯名互動企劃，如《猜歌大挑戰 • 派對同樂版》與社群互動體驗。
                                 </p>
                             </div>
                         </div>
 
-                        <div class="pt-3.5 flex items-start gap-3">
+                        <div class="py-2.5 flex items-start gap-3">
                             <div class="w-7 h-7 rounded-lg bg-[#132A46] border border-[#132A46] flex items-center justify-center shrink-0 mt-0.5 text-[#E2B87E]">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                                     <circle cx="12" cy="12" r="9"/>
@@ -515,13 +558,34 @@
                             </div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                                    <h4 class="text-[13.5px] font-black text-[#132A46] leading-snug">幸運扭蛋機｜線上抽籤＆直播互動</h4>
+                                    <h4 class="text-[13px] font-black text-[#132A46] leading-snug">幸運扭蛋機｜線上抽籤＆直播互動</h4>
                                     <span class="text-[10px] font-black text-[#132A46] bg-[#FAF4EA] border border-[#132A46]/25 px-2 py-0.5 rounded-full">
                                         目前使用中
                                     </span>
                                 </div>
-                                <p class="text-[12px] font-medium text-slate-600 mt-1 leading-[1.6]">
-                                    免安裝 3D 實體手感線上扭蛋機！支援自訂題庫、聚會抽籤、YouTube 直播 Super Chat 即時互動抽獎與精美紀念卡截圖。
+                                <p class="text-[11.5px] font-medium text-slate-600 mt-0.5 leading-[1.55]">
+                                    免安裝 3D 實體手感線上扭蛋機！支援自訂題庫、聚會抽籤、YouTube／Twitch／綠界直播贊助抽獎與紀念卡截圖。
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="pt-2.5 flex items-start gap-3">
+                            <div class="w-7 h-7 rounded-lg bg-[#FFE14D] border border-[#132A46] flex items-center justify-center shrink-0 mt-0.5 text-[#132A46]">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                                    <path d="M9 18V5l12-2v13"/>
+                                    <circle cx="6" cy="18" r="3"/>
+                                    <circle cx="18" cy="16" r="3"/>
+                                </svg>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <h4 class="text-[13px] font-black text-[#132A46] leading-snug">WipeSub｜隨聲 KTV 漸變字幕</h4>
+                                    <a href="https://wipesub.com/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 px-2.5 py-0.5 bg-[#132A46] hover:bg-[#0284C7] text-white rounded-full text-[11px] font-black transition-colors shrink-0">
+                                        <span>wipesub.com ↗</span>
+                                    </a>
+                                </div>
+                                <p class="text-[11.5px] font-medium text-slate-600 mt-0.5 leading-[1.55]">
+                                    唱歌影片自動語音對齊產生 KTV 逐字漸變字幕，支援華語、英語與台語，也能自製 MV（iPhone App 已上架）。
                                 </p>
                             </div>
                         </div>
