@@ -1158,6 +1158,8 @@ function toggleSuperChatMessagePanel() {
 }
 
 let currentScreenshotDataUrl = '', currentScreenshotFileName = 'superchat.png';
+const caeloraBrandImg = new Image();
+caeloraBrandImg.src = '/brand/caelora-digital-horizontal-reverse.png';
 function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
     ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h);
@@ -1183,7 +1185,13 @@ function captureSuperChatScreenshot() {
     ctx.fillStyle = '#F43F5E'; ctx.beginPath(); ctx.arc(cardX + 34, cardY + 32, 8, 0, Math.PI * 2); ctx.fill();
     const srcLabel = sc.sourceLabel || (sc.isSticker ? '超級貼圖' : 'Super Chat');
     ctx.fillStyle = '#FFFFFF'; ctx.font = '900 22px "Inter", "Noto Sans TC", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('贊助留言中獎留存', cardX + 54, cardY + 33);
-    ctx.fillStyle = '#FDE68A'; ctx.font = '900 16px ui-monospace, monospace'; ctx.textAlign = 'right'; ctx.fillText('CAELORA DIGITAL', cardX + cardW - 28, cardY + 33);
+    if (caeloraBrandImg.complete && caeloraBrandImg.naturalWidth > 0) {
+        const logoH = 32;
+        const logoW = logoH * (caeloraBrandImg.naturalWidth / caeloraBrandImg.naturalHeight);
+        ctx.drawImage(caeloraBrandImg, cardX + cardW - 24 - logoW, cardY + (64 - logoH) / 2, logoW, logoH);
+    } else {
+        ctx.fillStyle = '#FDE68A'; ctx.font = '900 16px ui-monospace, monospace'; ctx.textAlign = 'right'; ctx.fillText('CAELORA DIGITAL', cardX + cardW - 28, cardY + 33);
+    }
     ctx.textAlign = 'center'; const centerX = canvas.width / 2;
     ctx.fillStyle = '#132A46'; ctx.font = '900 38px "Inter", "Noto Sans TC", sans-serif'; ctx.fillText(sc.author, centerX, cardY + 124);
     const badgeText = `${sc.amount} ・ ${srcLabel}`; ctx.font = '900 20px "Inter", "Noto Sans TC", sans-serif';
