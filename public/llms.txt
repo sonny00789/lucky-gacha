@@ -24,3 +24,4 @@
 ## 曜映數位科技其他作品
 - Guess The Song 猜歌大挑戰 • 派對同樂版（五大語系免費網頁猜歌與 20 人派對遊戲）：https://gts.caeloradigital.com/
 - WipeSub（唱歌影片自動語音對齊 KTV 漸變字幕工具，支援華語、英語、台語）：https://wipesub.com/
+- Who's COVER?（復古機械點唱機風格 hololive & HOLOSTARS 原創與翻唱猜歌挑戰）：https://cover-jukebox.caeloradigital.com/
