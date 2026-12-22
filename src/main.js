@@ -606,8 +606,13 @@ function updateUIControls() {
 
     const poolHeaderTitle = document.getElementById('poolHeaderTitle');
     const poolEditBtn = document.getElementById('poolEditBtn');
+    const machineFillBtn = document.getElementById('machineFillBtn');
     if (poolHeaderTitle) poolHeaderTitle.textContent = isYt ? '贊助留言待抽名單' : '蛋艙內容';
     if (poolEditBtn) { poolEditBtn.textContent = isYt ? '管理' : '編輯'; poolEditBtn.onclick = isYt ? openYtPoolModal : openSettingsModal; }
+    if (machineFillBtn) {
+        machineFillBtn.title = isYt ? '管理贊助留言待抽名單' : '填裝自訂蛋艙內容';
+        machineFillBtn.setAttribute('aria-label', isYt ? '填裝（管理贊助留言待抽名單）' : '填裝自訂蛋艙內容');
+    }
 
     document.querySelectorAll('.pool-count-badge').forEach((el) => {
         el.textContent = isYt ? `${activePool.length} 筆` : `${state.availablePool.length} / ${state.allItems.length} 顆`;
@@ -663,6 +668,14 @@ function resetYtModeData() {
 }
 
 function toggleAppMode() { setAppMode(state.appMode === 'ytSuperChat' ? 'normal' : 'ytSuperChat'); }
+
+function handleMachineFillClick() {
+    if (state.appMode === 'ytSuperChat') {
+        openYtPoolModal();
+    } else {
+        openSettingsModal();
+    }
+}
 
 function setAppMode(mode) {
     if (state.isSpinning) return;
@@ -2349,6 +2362,7 @@ Object.assign(window, {
     insertMarqueeEmoji,
     updateMarqueePreview,
     toggleAppMode,
+    handleMachineFillClick,
     openSettingsModal,
     closeSettingsModal,
     saveAndCloseSettings,
