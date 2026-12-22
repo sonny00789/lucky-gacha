@@ -37,6 +37,11 @@ async function requestModel(model, apiKey, payload) {
     return upstream;
 }
 
+// Isolate-level model memoization: remembers the first working Gemini endpoint so subsequent
+// requests never waste a 404 upstream round-trip before falling back.
+const MODEL_CANDIDATES = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite'];
+let preferredModelIdx = 0;
+
 export async function onRequestPost(context) {
     try {
         const body = await context.request.json();
@@ -50,9 +55,17 @@ export async function onRequestPost(context) {
             });
         }
 
-        let upstream = await requestModel('gemini-3.5-flash-lite', apiKey, payload);
+        let upstream = await requestModel(MODEL_CANDIDATES[preferredModelIdx], apiKey, payload);
         if (upstream.status === 404) {
-            upstream = await requestModel('gemini-2.5-flash', apiKey, payload);
+            for (let i = 0; i < MODEL_CANDIDATES.length; i++) {
+                if (i === preferredModelIdx) continue;
+                const candidateRes = await requestModel(MODEL_CANDIDATES[i], apiKey, payload);
+                upstream = candidateRes;
+                if (candidateRes.status !== 404) {
+                    preferredModelIdx = i;
+                    break;
+                }
+            }
         }
 
         const text = await upstream.text();

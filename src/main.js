@@ -367,7 +367,14 @@ function loadSavedState() {
     syncItemColors();
 }
 
-function saveStateToStorage() {
+let _saveTimer = null;
+let _saveIdleId = null;
+let _saveDirty = false;
+
+function flushStateToStorageNow() {
+    if (_saveTimer) { clearTimeout(_saveTimer); _saveTimer = null; }
+    if (_saveIdleId && typeof cancelIdleCallback === 'function') { cancelIdleCallback(_saveIdleId); _saveIdleId = null; }
+    _saveDirty = false;
     try {
         const { apiKey, ecpayUrl, ...safeYtConfig } = state.ytConfig;
         localStorage.setItem('gacha_lucky_tool_v4', JSON.stringify({
@@ -392,10 +399,65 @@ function saveStateToStorage() {
     } catch {}
 }
 
+function saveStateToStorage(immediate = false) {
+    if (immediate) {
+        flushStateToStorageNow();
+        return;
+    }
+    _saveDirty = true;
+    if (_saveTimer) clearTimeout(_saveTimer);
+    _saveTimer = setTimeout(() => {
+        _saveTimer = null;
+        if (typeof requestIdleCallback === 'function') {
+            _saveIdleId = requestIdleCallback(() => {
+                _saveIdleId = null;
+                if (_saveDirty) flushStateToStorageNow();
+            }, { timeout: 600 });
+        } else {
+            flushStateToStorageNow();
+        }
+    }, 250);
+}
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => { if (_saveDirty) flushStateToStorageNow(); });
+    window.addEventListener('beforeunload', () => { if (_saveDirty) flushStateToStorageNow(); });
+}
+
+// Pre-allocated persistent DOM Object Pool for chamber capsules (zero innerHTML teardown/recreation!)
+let _capsuleChamberEl = null;
+let _capsuleBallPool = [];
+let _lastPoolTagSignature = '';
+
+function ensureCapsuleBallPool(chamber) {
+    if (_capsuleChamberEl === chamber && _capsuleBallPool.length === CHAMBER_POSITIONS.length) {
+        return _capsuleBallPool;
+    }
+    chamber.innerHTML = '';
+    _capsuleChamberEl = chamber;
+    _capsuleBallPool = [];
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < CHAMBER_POSITIONS.length; i++) {
+        const pos = CHAMBER_POSITIONS[i];
+        const ball = document.createElement('div');
+        ball.className = 'gacha-ball-3d absolute w-[58px] h-[58px]';
+        ball.style.left = `${pos.left}px`;
+        ball.style.bottom = `${pos.bottom}px`;
+        ball.style.setProperty('--rot', `${pos.rot}deg`);
+        ball.style.setProperty('--dx', `${(i % 2 === 0 ? 1 : -1) * 14}px`);
+        ball.style.transform = `rotate(${pos.rot}deg)`;
+        ball.style.display = 'none';
+        frag.appendChild(ball);
+        _capsuleBallPool.push(ball);
+    }
+    chamber.appendChild(frag);
+    return _capsuleBallPool;
+}
+
 function renderChamberCapsules(animateMix = false) {
     const chamber = document.getElementById('capsuleChamber');
     if (!chamber) return;
-    chamber.innerHTML = '';
+    const poolNodes = ensureCapsuleBallPool(chamber);
 
     syncItemColors();
     let activePool = getActivePool();
@@ -417,21 +479,38 @@ function renderChamberCapsules(animateMix = false) {
         }
     }
 
-    const displayCount = Math.min(activePool.length, CHAMBER_POSITIONS.length);
-    for (let i = 0; i < displayCount; i++) {
-        const pos = CHAMBER_POSITIONS[i];
-        const entry = activePool[i];
-        const colorKey = typeof entry === 'object' ? entry.id : entry;
-        const color = getCapsuleColorForItem(colorKey, i);
-        const ball = document.createElement('div');
-        ball.className = `gacha-ball-3d absolute w-[58px] h-[58px] ${animateMix ? 'animate-capsule-mix' : ''}`;
-        ball.style.left = `${pos.left}px`;
-        ball.style.bottom = `${pos.bottom}px`;
-        ball.style.background = color.gradient;
-        ball.style.setProperty('--rot', `${pos.rot}deg`);
-        ball.style.setProperty('--dx', `${(i % 2 === 0 ? 1 : -1) * 14}px`);
-        ball.style.transform = `rotate(${pos.rot}deg)`;
-        chamber.appendChild(ball);
+    const displayCount = Math.min(activePool.length, poolNodes.length);
+    for (let i = 0; i < poolNodes.length; i++) {
+        const ball = poolNodes[i];
+        if (i < displayCount) {
+            const entry = activePool[i];
+            const colorKey = typeof entry === 'object' ? entry.id : entry;
+            const color = getCapsuleColorForItem(colorKey, i);
+            if (ball.style.display !== '') ball.style.display = '';
+            if (ball.dataset.bg !== color.gradient) {
+                ball.dataset.bg = color.gradient;
+                ball.style.background = color.gradient;
+            }
+            if (animateMix) {
+                ball.classList.remove('animate-capsule-mix');
+                ball.dataset.mix = '1';
+            } else if (ball.classList.contains('animate-capsule-mix')) {
+                ball.classList.remove('animate-capsule-mix');
+            }
+        } else if (ball.style.display !== 'none') {
+            ball.style.display = 'none';
+            ball.classList.remove('animate-capsule-mix');
+        }
+    }
+    if (animateMix && displayCount > 0) {
+        // Trigger a single batched style flush via rAF instead of N synchronous reflows
+        requestAnimationFrame(() => {
+            for (let i = 0; i < displayCount; i++) {
+                if (poolNodes[i].style.display !== 'none') {
+                    poolNodes[i].classList.add('animate-capsule-mix');
+                }
+            }
+        });
     }
 }
 
@@ -445,17 +524,28 @@ function renderMarqueeBoard() {
 function renderDesktopPoolTags() {
     const container = document.getElementById('desktopPreviewTags');
     if (!container) return;
-    if (state.appMode === 'ytSuperChat') {
+    const isYt = state.appMode === 'ytSuperChat';
+    const list = isYt ? state.ytPool : state.availablePool;
+    const firstKey = list.length ? (isYt ? list[0].id : list[0]) : '';
+    const lastKey = list.length ? (isYt ? list[list.length - 1].id : list[list.length - 1]) : '';
+    const sig = `${state.appMode}|${list.length}|${firstKey}|${lastKey}`;
+    if (sig === _lastPoolTagSignature) return;
+    _lastPoolTagSignature = sig;
+
+    const MAX_VISIBLE_TAGS = 60;
+    if (isYt) {
         if (state.ytPool.length === 0) {
             container.innerHTML = `<span class="text-xs font-bold text-slate-400">還沒有贊助名單，點「串接設定」連線，或按「管理」手動加上去</span>`;
             return;
         }
-        container.innerHTML = state.ytPool.map((sc) => `
+        const visible = state.ytPool.slice(0, MAX_VISIBLE_TAGS);
+        const overflow = state.ytPool.length - visible.length;
+        container.innerHTML = visible.map((sc) => `
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF4EA] border border-[#132A46] text-xs font-black text-[#132A46]">
                 <span class="truncate max-w-[115px]">${escapeHtml(sc.author)}</span>
                 <span class="px-1.5 py-0.5 rounded bg-[#FDE68A] border border-[#132A46]/40 text-[10px] font-black text-[#132A46]">${escapeHtml(sc.amount)}</span>
             </span>
-        `).join('');
+        `).join('') + (overflow > 0 ? `<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#132A46] text-xs font-black text-[#FDE68A]">+${overflow} 筆</span>` : '');
         return;
     }
     if (state.availablePool.length === 0) {
@@ -463,11 +553,13 @@ function renderDesktopPoolTags() {
         return;
     }
     syncItemColors();
-    container.innerHTML = state.availablePool.map((item) => `
+    const visible = state.availablePool.slice(0, MAX_VISIBLE_TAGS);
+    const overflow = state.availablePool.length - visible.length;
+    container.innerHTML = visible.map((item) => `
         <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#FAF4EA] border border-[#132A46] text-xs font-bold text-[#132A46]">
             <span class="truncate max-w-[160px]">${escapeHtml(item)}</span>
         </span>
-    `).join('');
+    `).join('') + (overflow > 0 ? `<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#132A46] text-xs font-black text-[#FDE68A]">+${overflow} 項</span>` : '');
 }
 
 function renderRecentHistory() {
@@ -1797,6 +1889,23 @@ async function fetchEcpaySignalrSession(donateId) {
     return data;
 }
 
+let _ecpayBurstRaf = 0;
+let _ecpayBurstCount = 0;
+
+function scheduleEcpayBurstFlush(addedCount) {
+    _ecpayBurstCount += addedCount;
+    if (_ecpayBurstRaf) return;
+    _ecpayBurstRaf = requestAnimationFrame(() => {
+        _ecpayBurstRaf = 0;
+        const total = _ecpayBurstCount;
+        _ecpayBurstCount = 0;
+        saveStateToStorage();
+        renderChamberCapsules(true);
+        updateUIControls();
+        if (total > 0) showToast(`收到並裝入 ${total} 顆綠界贊助扭蛋！`);
+    });
+}
+
 function handleEcpaySignalrInvocation(args) {
     let rawName = '';
     let rawAmount = 0;
@@ -1833,10 +1942,7 @@ function handleEcpaySignalrInvocation(args) {
         isSticker: false
     });
     if (r.added) {
-        saveStateToStorage();
-        renderChamberCapsules(true);
-        updateUIControls();
-        showToast(`收到並裝入 ${r.count} 顆綠界贊助扭蛋！`);
+        scheduleEcpayBurstFlush(r.count);
     }
 }
 
