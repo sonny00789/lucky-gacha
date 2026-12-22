@@ -77,6 +77,10 @@ const state = {
         pollTimer: null,
         twitchWs: null,
         ecpayId: null,
+        ecpayWs: null,
+        ecpayPingTimer: null,
+        ecpayReconnectTimer: null,
+        ecpayReconnectAttempt: 0,
         seenMessageIds: {}
     },
     ytPool: [],
@@ -1758,7 +1762,9 @@ function connectTwitchLive(channel) {
     });
 }
 
-async function connectEcpayDonate(donateId) {
+const SIGNALR_RS = '\x1e';
+
+async function fetchEcpaySignalrSession(donateId) {
     const res = await fetch('/api/ecpay-donate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1772,66 +1778,218 @@ async function connectEcpayDonate(donateId) {
         }
         throw new Error(data?.error || `綠界連線失敗（HTTP ${res.status}）`);
     }
-    const existing = Array.isArray(data?.donations) ? data.donations : [];
-    existing.forEach((d) => { if (d?.id) state.ytLive.seenMessageIds[`ecpay_${d.id}`] = true; });
-
-    state.ytLive.isConnected = true;
-    state.ytLive.activePlatform = 'ecpay';
-    state.ytLive.ecpayId = donateId;
-    state.ytLive.isInitialPoll = false;
-    startYtCountdown(); updateYtModalStatusUI(); updateUIControls();
-    showToast('已連線綠界贊助！將自動接收新的抖內留言');
-    state.ytLive.pollTimer = setTimeout(pollEcpayDonations, 5000);
+    if (!data?.wsUrl) {
+        throw new Error('綠界授權權杖取得失敗，請確認贊助成功動畫網址是否正確');
+    }
+    return data;
 }
 
-async function pollEcpayDonations() {
-    if (!state.ytLive.isConnected || state.ytLive.activePlatform !== 'ecpay' || !state.ytLive.ecpayId) return;
-    try {
-        const res = await fetch('/api/ecpay-donate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ donateId: state.ytLive.ecpayId })
-        });
-        if (!res.ok) throw new Error('輪詢中斷');
-        const data = await res.json();
-        const donations = Array.isArray(data?.donations) ? data.donations : [];
-        let addedCount = 0;
-        donations.forEach((d) => {
-            if (!d?.id) return;
-            const key = `ecpay_${d.id}`;
-            if (state.ytLive.seenMessageIds[key]) return;
-            state.ytLive.seenMessageIds[key] = true;
-            const amtNum = Number(d.amount) || 0;
-            const r = enqueueSuperChatEntry({
-                id: key,
-                author: d.name || '綠界贊助觀眾',
-                amount: amtNum > 0 ? `NT$ ${amtNum.toLocaleString('en-US')}` : '綠界贊助',
-                currency: 'TWD',
-                amountValue: amtNum,
-                message: d.msg || '',
-                sourceLabel: '綠界贊助',
-                isSticker: false
-            });
-            if (r.added) addedCount += r.count;
-        });
-        if (addedCount > 0) {
-            saveStateToStorage(); renderChamberCapsules(true); updateUIControls();
-            showToast(`收到並裝入 ${addedCount} 顆綠界贊助扭蛋！`);
-        }
-        state.ytLive.pollTimer = setTimeout(pollEcpayDonations, 5000);
-    } catch {
-        stopYtLivePolling();
-        showToast('綠界贊助連線已中斷');
+function handleEcpaySignalrInvocation(args) {
+    let rawName = '';
+    let rawAmount = 0;
+    let rawMsg = '';
+    if (args.length === 1 && args[0] && typeof args[0] === 'object') {
+        rawName = args[0].name ?? args[0].Name ?? '';
+        rawAmount = args[0].amount ?? args[0].Amount ?? args[0].TradeAmt ?? 0;
+        rawMsg = args[0].msg ?? args[0].Message ?? args[0].message ?? '';
+    } else {
+        // Official ECPay SignalR signature: connection.on(donateId, (name, amount, msg) => ...)
+        rawName = args[0] ?? '';
+        rawAmount = args[1] ?? 0;
+        rawMsg = args[2] ?? '';
     }
+
+    const author = String(rawName).trim() || '綠界贊助觀眾';
+    const amtNum = parseInt(String(rawAmount).replace(/[^\d.-]/g, ''), 10) || 0;
+    const msg = String(rawMsg).trim();
+
+    // Short 2-second dedup bucket prevents accidental duplicate WebSocket frames while allowing repeat fans
+    const burstBucket = Math.floor(Date.now() / 2000);
+    const dedupKey = `ecpay_${burstBucket}_${author}_${amtNum}_${msg.slice(0, 40)}`;
+    if (state.ytLive.seenMessageIds[dedupKey]) return;
+    state.ytLive.seenMessageIds[dedupKey] = true;
+
+    const r = enqueueSuperChatEntry({
+        id: `ecpay_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        author,
+        amount: amtNum > 0 ? `NT$ ${amtNum.toLocaleString('en-US')}` : '綠界贊助',
+        currency: 'TWD',
+        amountValue: amtNum,
+        message: msg,
+        sourceLabel: '綠界贊助',
+        isSticker: false
+    });
+    if (r.added) {
+        saveStateToStorage();
+        renderChamberCapsules(true);
+        updateUIControls();
+        showToast(`收到並裝入 ${r.count} 顆綠界贊助扭蛋！`);
+    }
+}
+
+function scheduleEcpayReconnect(donateId) {
+    if (!state.ytLive.isConnected || state.ytLive.activePlatform !== 'ecpay' || state.ytLive.ecpayId !== donateId) return;
+    if (state.ytLive.ecpayReconnectTimer) return;
+    const attempt = state.ytLive.ecpayReconnectAttempt || 0;
+    state.ytLive.ecpayReconnectAttempt = Math.min(attempt + 1, 6);
+    const delayMs = Math.min(30000, 1500 * Math.pow(2, attempt)) + Math.floor(Math.random() * 1500);
+    state.ytLive.ecpayReconnectTimer = setTimeout(async () => {
+        state.ytLive.ecpayReconnectTimer = null;
+        if (!state.ytLive.isConnected || state.ytLive.activePlatform !== 'ecpay' || state.ytLive.ecpayId !== donateId) return;
+        try {
+            await openEcpaySignalrSocket(donateId, true);
+        } catch {
+            scheduleEcpayReconnect(donateId);
+        }
+    }, delayMs);
+}
+
+async function openEcpaySignalrSocket(donateId, isReconnect = false) {
+    const session = await fetchEcpaySignalrSession(donateId);
+    const targetName = String(session.donateId || donateId).toLowerCase();
+
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        let handshaked = false;
+        const ws = new WebSocket(session.wsUrl);
+        state.ytLive.ecpayWs = ws;
+
+        const timeoutId = setTimeout(() => {
+            if (!settled) {
+                settled = true;
+                try { ws.close(); } catch {}
+                reject(new Error('綠界即時推播連線逾時，請稍後再試'));
+            }
+        }, 10000);
+
+        ws.onopen = () => {
+            try {
+                ws.send(JSON.stringify({ protocol: 'json', version: 1 }) + SIGNALR_RS);
+            } catch {
+                if (!settled) {
+                    settled = true;
+                    clearTimeout(timeoutId);
+                    reject(new Error('綠界 SignalR 握手傳送失敗'));
+                }
+            }
+        };
+
+        ws.onmessage = (event) => {
+            const chunks = String(event.data || '').split(SIGNALR_RS).filter(Boolean);
+            for (const chunk of chunks) {
+                let frame = null;
+                try { frame = JSON.parse(chunk); } catch { continue; }
+                if (!frame || typeof frame !== 'object') continue;
+
+                // 1. SignalR handshake acknowledgment ({} or { error })
+                if (!handshaked) {
+                    handshaked = true;
+                    clearTimeout(timeoutId);
+                    if (frame.error) {
+                        if (!settled) {
+                            settled = true;
+                            try { ws.close(); } catch {}
+                            reject(new Error(`綠界即時推播驗證失敗：${frame.error}`));
+                        }
+                        return;
+                    }
+                    state.ytLive.ecpayReconnectAttempt = 0;
+                    if (state.ytLive.ecpayPingTimer) clearInterval(state.ytLive.ecpayPingTimer);
+                    state.ytLive.ecpayPingTimer = setInterval(() => {
+                        if (ws.readyState === WebSocket.OPEN) {
+                            try { ws.send('{"type":6}' + SIGNALR_RS); } catch {}
+                        }
+                    }, 15000);
+
+                    if (!isReconnect) {
+                        state.ytLive.isConnected = true;
+                        state.ytLive.activePlatform = 'ecpay';
+                        state.ytLive.ecpayId = donateId;
+                        state.ytLive.isInitialPoll = false;
+                        startYtCountdown();
+                        updateYtModalStatusUI();
+                        updateUIControls();
+                        showToast('已連線綠界贊助！將即時接收新的抖內留言');
+                    }
+                    if (!settled) {
+                        settled = true;
+                        resolve();
+                    }
+                    continue;
+                }
+
+                // 2. Server Ping (type 6) -> reply Ping
+                if (frame.type === 6) {
+                    if (ws.readyState === WebSocket.OPEN) {
+                        try { ws.send('{"type":6}' + SIGNALR_RS); } catch {}
+                    }
+                    continue;
+                }
+
+                // 3. Hub Invocation (type 1) -> live ECPay donation push!
+                if (frame.type === 1) {
+                    const method = String(frame.target || '').toLowerCase();
+                    if (method === targetName || method === donateId.toLowerCase()) {
+                        const args = Array.isArray(frame.arguments) ? frame.arguments : [];
+                        handleEcpaySignalrInvocation(args);
+                    }
+                    continue;
+                }
+
+                // 4. Server Close (type 7) -> close & let onclose seamlessly fetch fresh 15-min token
+                if (frame.type === 7) {
+                    try { ws.close(); } catch {}
+                }
+            }
+        };
+
+        ws.onerror = () => {
+            if (!settled) {
+                settled = true;
+                clearTimeout(timeoutId);
+                reject(new Error('無法連線至綠界即時推播伺服器，請稍後再試'));
+            }
+        };
+
+        ws.onclose = () => {
+            clearTimeout(timeoutId);
+            if (state.ytLive.ecpayPingTimer && state.ytLive.ecpayWs === ws) {
+                clearInterval(state.ytLive.ecpayPingTimer);
+                state.ytLive.ecpayPingTimer = null;
+            }
+            if (!settled) {
+                settled = true;
+                reject(new Error('綠界即時推播連線已關閉，請確認贊助成功動畫網址是否正確'));
+                return;
+            }
+            // Keep long streams connected seamlessly when ECPay's 15-minute JWT expires or host restarts
+            if (state.ytLive.isConnected && state.ytLive.activePlatform === 'ecpay' && state.ytLive.ecpayWs === ws) {
+                state.ytLive.ecpayWs = null;
+                scheduleEcpayReconnect(donateId);
+            }
+        };
+    });
+}
+
+async function connectEcpayDonate(donateId) {
+    await openEcpaySignalrSocket(donateId, false);
 }
 
 function stopYtLivePolling(keepExpiredState = false) {
     state.ytLive.isConnected = false; state.ytLive.activePlatform = null; state.ytLive.liveChatId = null; state.ytLive.ecpayId = null; state.ytLive.isInitialPoll = true;
+    state.ytLive.ecpayReconnectAttempt = 0;
     if (state.ytLive.twitchWs) {
         const oldWs = state.ytLive.twitchWs;
         state.ytLive.twitchWs = null;
         try { oldWs.close(); } catch {}
     }
+    if (state.ytLive.ecpayWs) {
+        const oldEcpayWs = state.ytLive.ecpayWs;
+        state.ytLive.ecpayWs = null;
+        try { oldEcpayWs.close(); } catch {}
+    }
+    if (state.ytLive.ecpayPingTimer) { clearInterval(state.ytLive.ecpayPingTimer); state.ytLive.ecpayPingTimer = null; }
+    if (state.ytLive.ecpayReconnectTimer) { clearTimeout(state.ytLive.ecpayReconnectTimer); state.ytLive.ecpayReconnectTimer = null; }
     if (!keepExpiredState) { state.ytLive.isExpired = false; state.ytLive.endTime = null; }
     if (state.ytLive.pollTimer) { clearTimeout(state.ytLive.pollTimer); state.ytLive.pollTimer = null; }
     if (state.ytLive.countdownTimer) { clearInterval(state.ytLive.countdownTimer); state.ytLive.countdownTimer = null; }
