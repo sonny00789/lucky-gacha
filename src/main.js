@@ -1598,7 +1598,7 @@ function updateYtModalStatusUI() {
             subEl.textContent = '輸入 Twitch 頻道網址即可免金鑰即時接收小奇點贊助留言';
         } else if (p === 'ecpay') {
             titleEl.textContent = '尚未連線綠界贊助';
-            subEl.textContent = '貼上綠界「贊助通知網址（AlertBox）」即可即時接收抖內留言';
+            subEl.textContent = '貼上綠界「贊助成功動畫網址」即可即時接收抖內留言';
         } else {
             titleEl.textContent = '尚未連線 YT 直播間';
             subEl.textContent = '輸入直播網址與 API Key 即可自動抓取 Super Chat 與超級貼圖';
@@ -1627,7 +1627,7 @@ async function toggleYtLiveConnection() {
 
     if (platform === 'ecpay') {
         const donateId = extractEcpayDonateId(state.ytConfig.ecpayUrl);
-        if (!donateId) { showToast('請先貼上正確的綠界贊助通知網址（AlertBox）或收款 ID'); return; }
+        if (!donateId) { showToast('請先貼上正確的綠界「贊助成功動畫網址」'); return; }
         btnEl.disabled = true; btnEl.textContent = '連線中...';
         try {
             await connectEcpayDonate(donateId);

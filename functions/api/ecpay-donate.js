@@ -16,7 +16,7 @@ export async function onRequestPost(context) {
         // Strict alphanumeric validation to prevent SSRF
         if (!/^[A-Za-z0-9_-]{6,64}$/.test(donateId)) {
             return new Response(
-                JSON.stringify({ error: '綠界贊助 ID 格式不正確，請貼上完整的贊助成功動畫網址（AlertBox）或收款 ID' }),
+                JSON.stringify({ error: '網址格式不正確，請貼上綠界後台的完整「贊助成功動畫網址」' }),
                 {
                     status: 400,
                     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
@@ -79,7 +79,7 @@ export async function onRequestPost(context) {
         if (!token) {
             return new Response(
                 JSON.stringify({
-                    error: '找不到此綠界實況主通知設定，請確認貼上的是「贊助成功動畫網址（AlertBox）」且實況主收款功能已啟用',
+                    error: '找不到此綠界實況主設定，請確認貼上的是綠界後台的「贊助成功動畫網址」且實況主收款功能已啟用',
                     upstreamStatus
                 }),
                 {
