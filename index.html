@@ -528,7 +528,7 @@
                         <input id="obsCaptureUrl" readonly aria-label="擷取網址" class="min-w-0 flex-1 select-all rounded-md border border-[#132A46] bg-white px-2 py-1">
                         <button type="button" onclick="copyObsUrl('obsCaptureUrl', this)" aria-label="複製擷取網址" class="shrink-0 rounded-md bg-[#132A46] hover:bg-[#0284C7] px-2.5 py-1 font-black text-white cursor-pointer">複製</button>
                     </div>
-                    <p class="rounded-lg bg-[#FDE68A]/55 px-2.5 py-2 font-bold">OBS 和 Chrome 不共用資料，在 Chrome 操作不會同步到 OBS 的瀏覽器來源，要在 OBS 停駐視窗裡重新做一次串接設定。</p>
+                    <p class="rounded-lg bg-[#FDE68A]/55 px-2.5 py-2 font-bold">在 OBS 裡操作扭蛋機時，直播與贊助串接要在 OBS 裡重新設定一次。OBS 和 Chrome 不共用資料，在 Chrome 設定好的內容不會帶過去，在 Chrome 的操作也不會同步到 OBS 的瀏覽器來源。</p>
                 </section>
                 <section class="space-y-2 border-t border-[#132A46]/20 pt-3">
                     <h2 class="text-sm font-black">方式二（繼續用目前的瀏覽器）</h2>
@@ -677,7 +677,7 @@
                     <span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8]"></span>
                     <span id="revealStatusBadge" class="text-xs font-black tracking-wide">獲得一顆扭蛋</span>
                 </div>
-                <button onclick="closeRevealModal()" class="w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
+                <button onclick="closeRevealModal()" class="obs-hide w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
             </div>
 
             <div id="capsuleStage" onclick="if (!window.__gachaState?.isCapsuleOpened) crackOpenCapsule()" class="capsule-stage-bg relative min-h-[250px] p-5 flex flex-col items-center justify-center overflow-hidden cursor-pointer">
@@ -714,14 +714,14 @@
                     </span>
                     <div class="flex items-center gap-1.5">
                         <span id="extendedPanelHint" class="text-[10px] font-black text-[#0284C7]"></span>
-                        <button type="button" id="changeGeminiKeyBtn" onclick="openGeminiKeySetup()" class="hidden px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46]/35 text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">
+                        <button type="button" id="changeGeminiKeyBtn" onclick="openGeminiKeySetup()" class="obs-hide hidden px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46]/35 text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">
                             🔑 更換金鑰
                         </button>
                     </div>
                 </div>
 
                 <!-- 使用者自填免費 Gemini API Key 區塊 -->
-                <div id="geminiKeySetupBox" class="hidden space-y-2 mb-1">
+                <div id="geminiKeySetupBox" class="obs-hide hidden space-y-2 mb-1">
                     <label for="geminiApiKeyInput" class="block text-[11px] font-black text-[#132A46]">
                         貼上 Gemini 小鑰匙（只留在這頁，關掉就不見）
                     </label>
@@ -774,7 +774,7 @@
                 <div id="extendedContentList" class="space-y-1.5"></div>
             </div>
 
-            <div class="p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 shrink-0">
+            <div class="obs-hide p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 shrink-0">
                 <button id="tapToOpenHint" type="button" onclick="crackOpenCapsule()" class="w-full py-2.5 px-4 rounded-xl bg-[#FDE68A] hover:bg-[#FCD34D] active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.2)] transition-all cursor-pointer">
                     點擊扭蛋打開驚喜
                 </button>

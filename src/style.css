@@ -337,9 +337,27 @@ body {
     pointer-events: none;
 }
 
-.obs-view body > :not(main, #obsWaiting),
+.obs-view body > :not(main, #obsWaiting, #revealModal),
 .obs-view .obs-hide {
     display: none;
+}
+
+.obs-view #revealModal {
+    padding: 0;
+    background: transparent;
+    backdrop-filter: none;
+}
+
+.obs-view #revealModal > div {
+    flex: none;
+    width: 400px;
+    max-height: none;
+}
+
+.obs-view #extendedContentPanel {
+    max-height: none;
+    overflow: visible;
+    overflow-wrap: anywhere;
 }
 
 .obs-view main {
