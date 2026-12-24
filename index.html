@@ -509,6 +509,12 @@
 
     <p id="obsWaiting" class="hidden fixed z-20 bottom-1 inset-x-2 text-center text-xs font-bold text-[#132A46]"><span class="inline-block rounded bg-white/95 px-2 py-1"></span></p>
 
+    <div id="obsConnected" role="status" class="hidden">
+        <strong>✓ 已連上操作頁</strong>
+        <span>請在瀏覽器的操作頁轉蛋，這裡會自動同步</span>
+        <span>直播時，操作頁請保持開啟</span>
+    </div>
+
     <div id="obsModal" onclick="closeObsModal()" class="fixed inset-0 z-[58] hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/65 backdrop-blur-xs">
         <div onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="obsModalTitle" class="bg-white w-full max-w-[500px] max-h-[90dvh] rounded-[22px] shadow-[6px_6px_0px_#132A46] flex flex-col border-[2.5px] border-[#132A46] overflow-hidden">
             <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">

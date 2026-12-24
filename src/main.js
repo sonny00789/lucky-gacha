@@ -111,6 +111,8 @@ if (!isObsView) window.__gachaState = state;
 // --- OBS 同步：操作頁（op）送出畫面狀態，擷取頁（capture）定時問候並核對版本，漏掉的更新會自動補上 ---
 const OBS_ROOM_KEY = 'gacha_obs_room';
 const OBS_REMOTE_KEY = 'gacha_obs_remote';
+const OBS_SEEN_KEY = 'gacha_obs_connected_at';
+const OBS_NOTICE_QUIET_MS = 30 * 60 * 1000;
 const CAPTURE_TIMEOUT_MS = 75000; // 擷取視窗在背景時計時器最慢 60 秒一次
 const obsSelfId = Math.random().toString(36).slice(2, 12);
 
@@ -383,6 +385,15 @@ function initObsView() {
         fitMachine();
     };
 
+    // 串上時提醒一次。斷線重連或切換場景（來源會重新載入）不重複跳，離線超過 30 分鐘才再提醒
+    const connectedBox = document.getElementById('obsConnected');
+    connectedBox.addEventListener('animationend', () => connectedBox.classList.add('hidden'));
+    const markConnected = () => {
+        const lastSeen = Number(localStorageGet(OBS_SEEN_KEY)) || 0;
+        try { localStorage.setItem(OBS_SEEN_KEY, String(Date.now())); } catch {}
+        if (Date.now() - lastSeen > OBS_NOTICE_QUIET_MS && !state.isRevealOpen) connectedBox.classList.remove('hidden');
+    };
+
     // 目前跟隨的操作頁；同時開了多個時，跟隨最後操作的那一個
     let op = null;
     let remote = null;
@@ -407,6 +418,9 @@ function initObsView() {
             if (isNew) applyState(msg);
         }
         showWaiting('');
+        markConnected();
+        // 開蛋結果優先，提醒讓位
+        if (state.isRevealOpen) connectedBox.classList.add('hidden');
     };
 
     obsLocal = openLocalLink((msg) => onMessage(msg, 'local'));

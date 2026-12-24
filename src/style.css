@@ -337,7 +337,42 @@ body {
     pointer-events: none;
 }
 
-.obs-view body > :not(main, #obsWaiting, #revealModal),
+#obsConnected {
+    position: fixed;
+    z-index: 40;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    width: 84vw;
+    display: grid;
+    gap: 0.5em;
+    padding: 1em;
+    border: 0.12em solid #132A46;
+    border-radius: 0.9em;
+    background: #FAF4EA;
+    color: #132A46;
+    font-size: min(4vw, 3vh);
+    font-weight: 700;
+    line-height: 1.5;
+    text-align: center;
+    animation: obsConnectedShow 8s ease both;
+}
+
+#obsConnected.hidden {
+    display: none;
+}
+
+#obsConnected strong {
+    font-size: 1.4em;
+    font-weight: 900;
+}
+
+@keyframes obsConnectedShow {
+    0%, 100% { opacity: 0; }
+    5%, 94% { opacity: 1; }
+}
+
+.obs-view body > :not(main, #obsWaiting, #obsConnected, #revealModal),
 .obs-view .obs-hide {
     display: none;
 }
