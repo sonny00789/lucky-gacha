@@ -1,7 +1,7 @@
 import './style.css';
+import { createRoom, openLocalLink, openRemoteLink, parseRoom, remoteAvailable } from './obs-link.js';
 
 const isObsView = document.documentElement.classList.contains('obs-view');
-const obsChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('gacha_obs_v1') : null;
 const obsPageUrl = location.origin + location.pathname;
 
 const PRESETS = {
@@ -85,6 +85,8 @@ const state = {
         ecpayPingTimer: null,
         ecpayReconnectTimer: null,
         ecpayReconnectAttempt: 0,
+        ecpayOnline: false,
+        ecpayLastFrameAt: 0,
         seenMessageIds: {}
     },
     ytPool: [],
@@ -106,11 +108,25 @@ const state = {
 
 if (!isObsView) window.__gachaState = state;
 
+// --- OBS 同步：操作頁（op）送出畫面狀態，擷取頁（capture）定時問候並核對版本，漏掉的更新會自動補上 ---
+const OBS_ROOM_KEY = 'gacha_obs_room';
+const OBS_REMOTE_KEY = 'gacha_obs_remote';
+const CAPTURE_TIMEOUT_MS = 75000; // 擷取視窗在背景時計時器最慢 60 秒一次
+const obsSelfId = Math.random().toString(36).slice(2, 12);
+
 let obsSyncQueued = false;
 let obsFx;
+let obsRev = 0;
+let obsActiveAt = Date.now();
+let obsLastState = null;
+let obsLocal = null;
+let obsRemote = null;
+let obsRemoteStatus = 'off';
+const obsCaptures = new Map(); // id -> { via, at }
+const otherOpTabs = new Set();
 
 function syncObs(fx) {
-    if (!obsChannel || isObsView) return;
+    if (!obsLocal || isObsView) return;
     if (fx) obsFx = fx;
     if (obsSyncQueued) return;
     obsSyncQueued = true;
@@ -124,9 +140,11 @@ function syncObs(fx) {
             const { id, author, amount, message, sourceLabel, isSticker } = currentDrawnSuperChat;
             obsSuperChat = showResult ? { id, author, amount, message, sourceLabel, isSticker } : { id };
         }
-        obsChannel.postMessage({
+        obsLastState = {
             type: 'state',
-            fx: obsFx,
+            room: localStorageGet(OBS_ROOM_KEY),
+            opId: obsSelfId,
+            rev: ++obsRev,
             snapshot: {
                 appMode, allItems, availablePool, itemColors, removeAfterDraw, machineStyle, theme,
                 marquee: { subTitle: marquee.subTitle, mainTitle: marquee.mainTitle },
@@ -141,10 +159,164 @@ function syncObs(fx) {
                 currentCapsuleColor: { gradient: currentCapsuleColor.gradient },
                 ytLive: { isConnected: Boolean(ytLive.isConnected) }
             }
-        });
+        };
+        const msg = { ...obsLastState, activeAt: obsActiveAt, fx: obsFx };
         obsSyncQueued = false;
         obsFx = undefined;
+        obsLocal.send(msg);
+        if ([...obsCaptures.values()].some((c) => c.via === 'remote')) obsRemote?.send(msg);
     });
+}
+
+function localStorageGet(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function getObsRoom() {
+    const saved = parseRoom(localStorageGet(OBS_ROOM_KEY));
+    if (saved) return saved;
+    const room = createRoom();
+    try { localStorage.setItem(OBS_ROOM_KEY, room); } catch {}
+    syncObs();
+    return room;
+}
+
+function onObsOpMessage(msg, via) {
+    const reply = via === 'remote' ? obsRemote : obsLocal;
+    if (msg.type === 'hello') {
+        if (msg.room && msg.room !== localStorageGet(OBS_ROOM_KEY)) return;
+        obsCaptures.set(msg.captureId || 'legacy', { via, at: Date.now() });
+        updateObsStatusUI();
+        if (msg.opId === obsSelfId && msg.rev === obsRev) {
+            reply?.send({ type: 'pong', room: msg.room, opId: obsSelfId, rev: obsRev, activeAt: obsActiveAt });
+        } else if (obsLastState) {
+            reply?.send({ ...obsLastState, activeAt: obsActiveAt });
+        }
+    } else if (msg.type === 'bye') {
+        // 正常關閉或切換場景，不算異常斷線
+        obsCaptures.delete(msg.captureId);
+        updateObsStatusUI();
+    } else if (via === 'local' && msg.opId !== obsSelfId) {
+        if (msg.type === 'op-hello' || msg.type === 'op-here') {
+            otherOpTabs.add(msg.opId);
+            if (msg.type === 'op-hello') obsLocal.send({ type: 'op-here', opId: obsSelfId });
+        } else if (msg.type === 'op-bye') {
+            otherOpTabs.delete(msg.opId);
+        } else return;
+        setNotice('tabs', otherOpTabs.size > 0 && { text: '這個瀏覽器開了不只一個扭蛋機分頁。OBS 會顯示最後操作的那一個，請只留一個分頁。' });
+    }
+}
+
+function connectObsRemote() {
+    if (!remoteAvailable || obsRemoteStatus !== 'off') return;
+    obsRemoteStatus = 'connecting';
+    openRemoteLink(getObsRoom(), (msg) => onObsOpMessage(msg, 'remote'), (status) => {
+        obsRemoteStatus = status;
+        updateObsStatusUI();
+        if (status === 'online') queueMicrotask(() => obsRemote?.send({ type: 'op-hello', opId: obsSelfId }));
+    }).then((link) => {
+        obsRemote = link;
+        link.send({ type: 'op-hello', opId: obsSelfId });
+    }).catch(() => {
+        obsRemoteStatus = 'off';
+        updateObsStatusUI();
+    });
+}
+
+function initObsOp() {
+    obsLocal = openLocalLink((msg) => onObsOpMessage(msg, 'local'));
+    obsLocal.send({ type: 'op-hello', opId: obsSelfId });
+    if (localStorageGet(OBS_REMOTE_KEY)) connectObsRemote();
+    ['pointerdown', 'keydown'].forEach((name) => document.addEventListener(name, () => { obsActiveAt = Date.now(); }, true));
+    window.addEventListener('pagehide', () => obsLocal.send({ type: 'op-bye', opId: obsSelfId }));
+    window.addEventListener('pageshow', (e) => { if (e.persisted) obsLocal.send({ type: 'op-hello', opId: obsSelfId }); });
+    setInterval(() => {
+        let lost = false;
+        obsCaptures.forEach((c, id) => {
+            if (Date.now() - c.at > CAPTURE_TIMEOUT_MS) { obsCaptures.delete(id); lost = true; }
+        });
+        if (lost && obsCaptures.size === 0) {
+            setNotice('obs', { text: 'OBS 畫面沒有回應，直播上的扭蛋機可能停住了。請在 OBS 重新整理瀏覽器來源。' });
+        }
+        updateObsStatusUI();
+    }, 5000);
+}
+
+function updateObsStatusUI() {
+    const connected = obsCaptures.size > 0;
+    if (connected) setNotice('obs', false);
+    document.getElementById('obsStatusDot').classList.toggle('hidden', !connected);
+    document.getElementById('obsSettingsBtn').title = connected ? 'OBS 擷取設定（畫面已連線）' : 'OBS 擷取設定';
+    const line = document.getElementById('obsStatusLine');
+    let text = '還沒偵測到 OBS 畫面。貼好擷取網址後，這裡會自動變成「已連線」。';
+    if (connected) text = '✓ OBS 畫面已連線，可以開始操作';
+    else if (!remoteAvailable || obsRemoteStatus === 'error') text = '連線服務暫時無法使用，請改用下方的方式二。';
+    line.textContent = text;
+    line.classList.toggle('bg-[#D1FAE5]', connected);
+    line.classList.toggle('bg-[#FDE68A]', !connected);
+}
+
+// --- 常駐提醒：需要直播主處理的狀況，處理好或按 × 才會消失 ---
+const notices = new Map();
+const NOTICE_ORDER = ['live', 'obs', 'tabs'];
+
+function setNotice(key, notice) {
+    if (notice) notices.set(key, notice);
+    else if (!notices.delete(key)) return;
+    renderNotice();
+}
+
+function currentNoticeKey() {
+    return NOTICE_ORDER.find((key) => notices.has(key));
+}
+
+function renderNotice() {
+    const notice = notices.get(currentNoticeKey());
+    const bar = document.getElementById('noticeBar');
+    bar.classList.toggle('hidden', !notice);
+    bar.classList.toggle('flex', Boolean(notice));
+    if (!notice) return;
+    document.getElementById('noticeText').textContent = notice.text;
+    const btn = document.getElementById('noticeActionBtn');
+    btn.classList.toggle('hidden', !notice.action);
+    btn.textContent = notice.actionLabel || '';
+}
+
+function runNoticeAction() {
+    const { action } = notices.get(currentNoticeKey()) || {};
+    dismissNotice();
+    action?.();
+}
+
+function dismissNotice() {
+    setNotice(currentNoticeKey(), false);
+}
+
+// 重新整理後不會自動連回直播平台，留個記號好提醒直播主
+const LIVE_SESSION_KEY = 'gacha_live_platform';
+
+function rememberLive(platform) {
+    try {
+        if (platform) sessionStorage.setItem(LIVE_SESSION_KEY, platform);
+        else sessionStorage.removeItem(LIVE_SESSION_KEY);
+    } catch {}
+}
+
+function remindLiveAfterReload() {
+    let platform = null;
+    try { platform = sessionStorage.getItem(LIVE_SESSION_KEY); } catch {}
+    if (!platform || state.appMode !== 'ytSuperChat') return;
+    state.ytConfig.platform = platform;
+    noticeLiveLost('網頁重新整理後，贊助連線已中斷，新的贊助不會進來。');
+}
+
+function reconnectLive() {
+    openYtConfigModal();
+    toggleYtLiveConnection();
+}
+
+function noticeLiveLost(text) {
+    setNotice('live', { text, actionLabel: '重新連線', action: reconnectLive });
 }
 
 function initObsView() {
@@ -173,15 +345,21 @@ function initObsView() {
     fitMachine();
     window.addEventListener('resize', fitMachine);
     new ResizeObserver(fitReveal).observe(revealCard);
-    waiting.classList.remove('hidden');
-    if (!obsChannel) return;
-    obsChannel.onmessage = ({ data }) => {
-        if (data?.type !== 'state') return;
+    const room = parseRoom(new URLSearchParams(location.search).get('room'));
+    const waitingText = waiting.firstElementChild;
+    const showWaiting = (text) => {
+        waitingText.textContent = text;
+        waiting.classList.toggle('hidden', !text);
+    };
+    showWaiting(room
+        ? '還沒連到操作頁：請打開扭蛋機網頁，並讓分頁開著'
+        : '還沒連到操作頁：請在扭蛋機網頁按上方的「OBS」，重新複製擷取網址');
+
+    const applyState = (data) => {
         const { ytLive, ...snapshot } = data.snapshot;
         const { isRevealOpen: wasOpen, isCapsuleOpened: wasCracked, drawnAt, extendedIdeas } = state;
         Object.assign(state, snapshot);
         state.ytLive.isConnected = ytLive.isConnected;
-        waiting.remove();
         applyMachineAppearance();
         renderMarqueeBoard();
         updateUIControls();
@@ -204,7 +382,53 @@ function initObsView() {
         }
         fitMachine();
     };
-    obsChannel.postMessage({ type: 'hello' });
+
+    // 目前跟隨的操作頁；同時開了多個時，跟隨最後操作的那一個
+    let op = null;
+    let remote = null;
+    let localAt = 0;
+    const opTimeout = () => (Date.now() - localAt < 15000 ? 15000 : 50000);
+    const sayHello = (link) => link?.send({ type: 'hello', room, captureId: obsSelfId, opId: op?.id, rev: op?.rev });
+    const onMessage = (msg, via) => {
+        if (msg.type === 'op-hello') { sayHello(via === 'local' ? obsLocal : remote); return; }
+        if (msg.type !== 'state' && msg.type !== 'pong') return;
+        if (room && msg.room !== room) return;
+        const now = Date.now();
+        const isCurrent = op?.id === msg.opId;
+        if (op && !isCurrent && now - op.at < opTimeout() && msg.activeAt <= op.activeAt) return;
+        if (via === 'local') localAt = now;
+        if (msg.type === 'pong') {
+            if (!isCurrent) return;
+            op.at = now;
+            op.activeAt = msg.activeAt;
+        } else {
+            const isNew = !isCurrent || !(msg.rev <= op.rev);
+            op = { id: msg.opId, rev: isNew ? msg.rev : op.rev, activeAt: msg.activeAt, at: now };
+            if (isNew) applyState(msg);
+        }
+        showWaiting('');
+    };
+
+    obsLocal = openLocalLink((msg) => onMessage(msg, 'local'));
+    sayHello(obsLocal);
+    if (room && remoteAvailable) {
+        const connect = () => openRemoteLink(room, (msg) => onMessage(msg, 'remote'), (status) => {
+            if (status === 'online') queueMicrotask(() => sayHello(remote));
+        }).then((link) => {
+            remote = link;
+            sayHello(remote);
+        }).catch(() => setTimeout(connect, 5000));
+        connect();
+    }
+    let tick = 0;
+    setInterval(() => {
+        tick++;
+        sayHello(obsLocal);
+        // 同一個瀏覽器已經連上時，不必再走網路
+        if (Date.now() - localAt > 12000 && tick % 4 === 0) sayHello(remote);
+        if (op && Date.now() - op.at > opTimeout()) showWaiting('與操作頁斷線，正在自動重新連線…');
+    }, 5000);
+    window.addEventListener('pagehide', () => [obsLocal, remote].forEach((link) => link?.send({ type: 'bye', captureId: obsSelfId })));
 }
 
 // --- 前導 LOGO 影片控制（預設有聲，瀏覽器阻擋時自動靜音起播、點擊恢復聲音） ---
@@ -311,8 +535,8 @@ function copyCompanyEmail() {
 }
 
 function openObsModal() {
-    document.getElementById('obsControlUrl').value = obsPageUrl;
-    document.getElementById('obsCaptureUrl').value = obsPageUrl + '?obs';
+    document.getElementById('obsCaptureUrl').value = `${obsPageUrl}?obs&room=${getObsRoom()}`;
+    updateObsStatusUI();
     const modal = document.getElementById('obsModal');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -325,6 +549,10 @@ function closeObsModal() {
 }
 
 function copyObsUrl(id, btn) {
+    if (id === 'obsCaptureUrl') {
+        try { localStorage.setItem(OBS_REMOTE_KEY, '1'); } catch {}
+        connectObsRemote();
+    }
     return copyText(document.getElementById(id).value, btn, '已複製網址');
 }
 
@@ -871,6 +1099,9 @@ function updateUIControls() {
         if (state.ytLive.isExpired) {
             ytDot.className = 'w-2 h-2 rounded-full bg-[#F59E0B]';
             ytText.textContent = `限時已截止・剩餘 ${state.ytPool.length} 筆可抽`;
+        } else if (state.ytLive.activePlatform === 'ecpay' && !state.ytLive.ecpayOnline) {
+            ytDot.className = 'w-2 h-2 rounded-full bg-[#F59E0B] animate-pulse';
+            ytText.textContent = `綠界重新連線中…・目前 ${state.ytPool.length} 筆`;
         } else if (state.ytLive.isConnected) {
             ytDot.className = 'w-2 h-2 rounded-full bg-[#10B981] animate-pulse';
             ytText.textContent = `${activeLabel}連線中・已累積 ${state.ytPool.length} 筆贊助`;
@@ -1815,6 +2046,8 @@ function saveYtConfigInputs() {
 }
 function setYtDurationPreset(minutes) { const i = document.getElementById('ytDurationMinutesInput'); if (i) { i.value = minutes; saveYtConfigInputs(); } }
 function startYtCountdown() {
+    rememberLive(state.ytLive.activePlatform);
+    setNotice('live', false);
     if (state.ytLive.countdownTimer) { clearInterval(state.ytLive.countdownTimer); state.ytLive.countdownTimer = null; }
     state.ytLive.isExpired = false;
     const mins = Math.max(0, Math.floor(Number(state.ytConfig.durationMinutes) || 0));
@@ -1889,8 +2122,8 @@ function updateYtModalStatusUI() {
             titleEl.textContent = `已連線至 Twitch 頻道 #${state.ytConfig.twitchChannel ? extractTwitchChannel(state.ytConfig.twitchChannel) : ''}`;
             subEl.textContent = '正在即時監聽 Twitch 聊天室的小奇點（Cheer / Bits）贊助留言...';
         } else if (state.ytLive.activePlatform === 'ecpay') {
-            titleEl.textContent = '已連線至綠界實況主贊助通知';
-            subEl.textContent = '正在即時監聽綠界新進贊助留言...';
+            titleEl.textContent = state.ytLive.ecpayOnline ? '已連線至綠界實況主贊助通知' : '綠界重新連線中…';
+            subEl.textContent = state.ytLive.ecpayOnline ? '正在即時監聽綠界新進贊助留言...' : '斷線期間的贊助不會自動補上';
         } else {
             titleEl.textContent = '已連線至 YT 直播聊天室';
             subEl.textContent = '正在即時監聽 Super Chat 與超級貼圖...';
@@ -2062,7 +2295,7 @@ function connectTwitchLive(channel) {
         ws.onclose = () => {
             if (state.ytLive.twitchWs === ws && state.ytLive.isConnected) {
                 stopYtLivePolling();
-                showToast('Twitch 聊天室連線已中斷');
+                noticeLiveLost('Twitch 聊天室連線中斷，新的贊助不會進來。');
             }
         };
     });
@@ -2090,14 +2323,16 @@ async function fetchEcpaySignalrSession(donateId) {
     return data;
 }
 
-let _ecpayBurstRaf = 0;
+let _ecpayBurstQueued = false;
 let _ecpayBurstCount = 0;
 
 function scheduleEcpayBurstFlush(addedCount) {
     _ecpayBurstCount += addedCount;
-    if (_ecpayBurstRaf) return;
-    _ecpayBurstRaf = requestAnimationFrame(() => {
-        _ecpayBurstRaf = 0;
+    if (_ecpayBurstQueued) return;
+    _ecpayBurstQueued = true;
+    // 不能用 requestAnimationFrame：分頁在背景時不會執行，贊助會卡住
+    queueMicrotask(() => {
+        _ecpayBurstQueued = false;
         const total = _ecpayBurstCount;
         _ecpayBurstCount = 0;
         saveStateToStorage();
@@ -2152,7 +2387,8 @@ function scheduleEcpayReconnect(donateId) {
     if (state.ytLive.ecpayReconnectTimer) return;
     const attempt = state.ytLive.ecpayReconnectAttempt || 0;
     state.ytLive.ecpayReconnectAttempt = Math.min(attempt + 1, 6);
-    const delayMs = Math.min(30000, 1500 * Math.pow(2, attempt)) + Math.floor(Math.random() * 1500);
+    // 第一次立刻重連，縮短漏接贊助的空檔
+    const delayMs = attempt === 0 ? 0 : Math.min(30000, 1500 * Math.pow(2, attempt - 1)) + Math.floor(Math.random() * 1500);
     state.ytLive.ecpayReconnectTimer = setTimeout(async () => {
         state.ytLive.ecpayReconnectTimer = null;
         if (!state.ytLive.isConnected || state.ytLive.activePlatform !== 'ecpay' || state.ytLive.ecpayId !== donateId) return;
@@ -2162,6 +2398,29 @@ function scheduleEcpayReconnect(donateId) {
             scheduleEcpayReconnect(donateId);
         }
     }, delayMs);
+}
+
+let _ecpayOfflineTimer = null;
+
+function setEcpayOnline(online) {
+    state.ytLive.ecpayOnline = online;
+    clearTimeout(_ecpayOfflineTimer);
+    if (online) setNotice('live', false);
+    else {
+        _ecpayOfflineTimer = setTimeout(() => setNotice('live', {
+            text: '綠界連線中斷，正在自動重連。斷線期間的贊助不會自動補上，請對照綠界後台手動新增。'
+        }), 10000);
+    }
+    updateYtModalStatusUI(); updateUIControls();
+}
+
+function dropEcpaySocket(ws, donateId) {
+    clearInterval(state.ytLive.ecpayPingTimer);
+    state.ytLive.ecpayPingTimer = null;
+    state.ytLive.ecpayWs = null;
+    try { ws.close(); } catch {}
+    setEcpayOnline(false);
+    scheduleEcpayReconnect(donateId);
 }
 
 async function openEcpaySignalrSocket(donateId, isReconnect = false) {
@@ -2195,6 +2454,7 @@ async function openEcpaySignalrSocket(donateId, isReconnect = false) {
         };
 
         ws.onmessage = (event) => {
+            state.ytLive.ecpayLastFrameAt = Date.now();
             const chunks = String(event.data || '').split(SIGNALR_RS).filter(Boolean);
             for (const chunk of chunks) {
                 let frame = null;
@@ -2214,8 +2474,14 @@ async function openEcpaySignalrSocket(donateId, isReconnect = false) {
                         return;
                     }
                     state.ytLive.ecpayReconnectAttempt = 0;
+                    setEcpayOnline(true);
                     if (state.ytLive.ecpayPingTimer) clearInterval(state.ytLive.ecpayPingTimer);
                     state.ytLive.ecpayPingTimer = setInterval(() => {
+                        // 伺服器約每 15 秒會送一次訊號；太久沒收到代表連線已失效，但瀏覽器還沒發現
+                        if (Date.now() - state.ytLive.ecpayLastFrameAt > 60000) {
+                            dropEcpaySocket(ws, donateId);
+                            return;
+                        }
                         if (ws.readyState === WebSocket.OPEN) {
                             try { ws.send('{"type":6}' + SIGNALR_RS); } catch {}
                         }
@@ -2284,8 +2550,7 @@ async function openEcpaySignalrSocket(donateId, isReconnect = false) {
             }
             // Keep long streams connected seamlessly when ECPay's 15-minute JWT expires or host restarts
             if (state.ytLive.isConnected && state.ytLive.activePlatform === 'ecpay' && state.ytLive.ecpayWs === ws) {
-                state.ytLive.ecpayWs = null;
-                scheduleEcpayReconnect(donateId);
+                dropEcpaySocket(ws, donateId);
             }
         };
     });
@@ -2296,6 +2561,10 @@ async function connectEcpayDonate(donateId) {
 }
 
 function stopYtLivePolling(keepExpiredState = false) {
+    clearTimeout(_ecpayOfflineTimer);
+    state.ytLive.ecpayOnline = false;
+    setNotice('live', false);
+    rememberLive(null);
     state.ytLive.isConnected = false; state.ytLive.activePlatform = null; state.ytLive.liveChatId = null; state.ytLive.ecpayId = null; state.ytLive.isInitialPoll = true;
     state.ytLive.ecpayReconnectAttempt = 0;
     if (state.ytLive.twitchWs) {
@@ -2367,7 +2636,7 @@ async function pollYtLiveChatMessages() {
             }
         }
         state.ytLive.pollTimer = setTimeout(pollYtLiveChatMessages, Math.max(3500, Number(data.pollingIntervalMillis) || 5000));
-    } catch { stopYtLivePolling(); showToast('YT 直播聊天室連線已中斷'); }
+    } catch { stopYtLivePolling(); noticeLiveLost('YT 直播聊天室連線中斷，新的贊助不會進來。'); }
 }
 function parseSuperChatAmountValue(e) { if (typeof e.amountValue === 'number' && !Number.isNaN(e.amountValue)) return e.amountValue; const m = String(e.amount || '').replace(/,/g, '').match(/[\d.]+/); return m ? parseFloat(m[0]) : 0; }
 function parseSuperChatCurrency(e) { if (e.currency) return e.currency.trim().toUpperCase(); const r = String(e.amount || ''); if (/NT\$|TWD/i.test(r)) return 'TWD'; if (/HK\$|HKD/i.test(r)) return 'HKD'; if (/US\$|USD|\$/i.test(r)) return 'USD'; if (/JP¥|¥|￥|JPY/i.test(r)) return 'JPY'; return state.ytConfig.currency || 'TWD'; }
@@ -2557,7 +2826,7 @@ function renderTutorialStep() {
                 </div>
                 <div class="text-[11px] font-black text-[#0284C7]">↑ 點左邊這塊銘牌，即可切換「自訂模式 / 直播贊助」</div>
             </div>
-            <p class="rounded-lg bg-[#FDE68A]/55 px-2.5 py-2 text-xs font-bold text-[#132A46]">要用 OBS 直播嗎？如果在 OBS 裡操作扭蛋機，贊助串接要在 OBS 裡重新設定一次。完整步驟請點上方的「OBS」。</p>`;
+            <p class="rounded-lg bg-[#FDE68A]/55 px-2.5 py-2 text-xs font-bold text-[#132A46]">要用 OBS 直播嗎？點上方的「OBS」複製擷取網址，貼到 OBS 就好。扭蛋機照常在這個瀏覽器操作，畫面會自動同步。</p>`;
     } else {
         bodyEl.innerHTML = `
             <div class="inline-flex self-center items-center px-3 py-0.5 rounded-full bg-[#E0F2FE] border border-[#132A46] text-[11px] font-black text-[#132A46]">準備開轉</div>
@@ -2661,6 +2930,8 @@ if (!isObsView) Object.assign(window, {
     closeObsModal,
     copyObsUrl,
     openObsCaptureWindow,
+    runNoticeAction,
+    dismissNotice,
     toggleSound,
     openTutorialModal,
     goToTutorialStep,
@@ -2731,7 +3002,13 @@ if (!isObsView) Object.assign(window, {
 });
 
 function initApp() {
-    loadSavedState();
+    if (isObsView) {
+        // 還沒連到操作頁前保持空機台，不顯示這個瀏覽器以前存的舊資料
+        state.allItems = [];
+        state.availablePool = [];
+    } else {
+        loadSavedState();
+    }
     applyMachineAppearance();
     renderMarqueeBoard();
     renderChamberCapsules(false);
@@ -2740,9 +3017,9 @@ function initApp() {
         initObsView();
         return;
     }
-    if (obsChannel) obsChannel.onmessage = ({ data }) => {
-        if (data?.type === 'hello') syncObs();
-    };
+    initObsOp();
+    syncObs();
+    remindLiveAfterReload();
     if (!state.soundEnabled) {
         document.querySelectorAll('.sound-toggle-btn').forEach((btn) => {
             btn.querySelector('.sound-on-icon').classList.add('hidden');

@@ -209,7 +209,7 @@
                         <span class="w-3.5 h-3.5 rounded-full bg-[#FDE68A] text-[#132A46] flex items-center justify-center text-[9px] font-black leading-none">?</span>
                         <span>導覽</span>
                     </button>
-                    <button type="button" id="obsSettingsBtn" onclick="openObsModal()" title="OBS 擷取設定" class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full bg-white/12 hover:bg-white/25 border border-white/20 text-[10px] sm:text-[11px] font-black text-white transition-all whitespace-nowrap cursor-pointer">OBS</button>
+                    <button type="button" id="obsSettingsBtn" onclick="openObsModal()" title="OBS 擷取設定" class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full bg-white/12 hover:bg-white/25 border border-white/20 text-[10px] sm:text-[11px] font-black text-white transition-all whitespace-nowrap cursor-pointer"><span id="obsStatusDot" class="hidden w-2 h-2 rounded-full bg-[#34D399]"></span>OBS</button>
 
                     <div class="relative inline-flex items-center bg-white/12 p-0.5 rounded-full border border-white/15" role="group" aria-label="切換扭蛋機款式">
                         <button type="button" onclick="setMachineStyle('classic')" id="style-classic-btn" class="px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black transition-all bg-[#FDE68A] text-[#132A46] shadow-xs whitespace-nowrap cursor-pointer">
@@ -507,7 +507,7 @@
         </div>
     </main>
 
-    <p id="obsWaiting" class="hidden fixed z-20 bottom-1 inset-x-2 text-center text-xs font-bold text-[#132A46]"><span class="inline-block rounded bg-white/95 px-2 py-1">等待操作頁連線：請用同一個瀏覽器（或 OBS 停駐視窗）開啟扭蛋機</span></p>
+    <p id="obsWaiting" class="hidden fixed z-20 bottom-1 inset-x-2 text-center text-xs font-bold text-[#132A46]"><span class="inline-block rounded bg-white/95 px-2 py-1"></span></p>
 
     <div id="obsModal" onclick="closeObsModal()" class="fixed inset-0 z-[58] hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/65 backdrop-blur-xs">
         <div onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="obsModalTitle" class="bg-white w-full max-w-[500px] max-h-[90dvh] rounded-[22px] shadow-[6px_6px_0px_#132A46] flex flex-col border-[2.5px] border-[#132A46] overflow-hidden">
@@ -516,22 +516,20 @@
                 <button type="button" onclick="closeObsModal()" aria-label="關閉 OBS 擷取設定" class="w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
             </div>
             <div class="p-4 bg-[#FAF4EA] overflow-y-auto space-y-4 text-xs text-[#132A46] leading-relaxed">
+                <p id="obsStatusLine" role="status" class="rounded-lg px-2.5 py-2 font-black bg-[#FDE68A]"></p>
                 <section class="space-y-2">
                     <h2 class="text-sm font-black">方式一（建議，透明背景）</h2>
-                    <p>１．在 OBS 上方選單開啟「停駐視窗 → 自訂瀏覽器停駐視窗」，網址填這個網頁，之後就在那裡操作扭蛋機。</p>
+                    <p>１．按「複製」，拿到你專屬的擷取網址。</p>
                     <div class="flex items-center gap-2">
-                        <input id="obsControlUrl" readonly aria-label="操作頁網址" class="min-w-0 flex-1 select-all rounded-md border border-[#132A46] bg-white px-2 py-1">
-                        <button type="button" onclick="copyObsUrl('obsControlUrl', this)" aria-label="複製操作頁網址" class="shrink-0 rounded-md bg-[#132A46] hover:bg-[#0284C7] px-2.5 py-1 font-black text-white cursor-pointer">複製</button>
-                    </div>
-                    <p>２．在場景新增「瀏覽器」來源，貼上擷取網址，寬 800、高 1300。</p>
-                    <div class="flex items-center gap-2">
-                        <input id="obsCaptureUrl" readonly aria-label="擷取網址" class="min-w-0 flex-1 select-all rounded-md border border-[#132A46] bg-white px-2 py-1">
+                        <input id="obsCaptureUrl" type="password" autocomplete="off" readonly aria-label="擷取網址" class="min-w-0 flex-1 rounded-md border border-[#132A46] bg-white px-2 py-1">
                         <button type="button" onclick="copyObsUrl('obsCaptureUrl', this)" aria-label="複製擷取網址" class="shrink-0 rounded-md bg-[#132A46] hover:bg-[#0284C7] px-2.5 py-1 font-black text-white cursor-pointer">複製</button>
                     </div>
-                    <p class="rounded-lg bg-[#FDE68A]/55 px-2.5 py-2 font-bold">在 OBS 裡操作扭蛋機時，直播與贊助串接要在 OBS 裡重新設定一次。OBS 和 Chrome 不共用資料，在 Chrome 設定好的內容不會帶過去，在 Chrome 的操作也不會同步到 OBS 的瀏覽器來源。</p>
+                    <p>２．在 OBS 場景新增「瀏覽器」來源，貼上網址，寬 800、高 1300。</p>
+                    <p>３．回到這個分頁照常操作，OBS 會自動跟著動。直播時請讓這個分頁開著。</p>
+                    <p class="font-bold">擷取網址請不要公開，拿到的人可以看到或干擾你的直播畫面。</p>
                 </section>
                 <section class="space-y-2 border-t border-[#132A46]/20 pt-3">
-                    <h2 class="text-sm font-black">方式二（繼續用目前的瀏覽器）</h2>
+                    <h2 class="text-sm font-black">方式二（方式一連不上時使用）</h2>
                     <p>在 OBS 用「視窗擷取」選這個視窗，再加「色度鍵」濾鏡去掉綠色。最上方的網址列可以按住 Alt 拖曳來源邊緣裁掉。視窗不要縮到最小。</p>
                     <button type="button" onclick="openObsCaptureWindow()" class="rounded-lg border-2 border-[#132A46] bg-[#0284C7] hover:bg-[#0369A1] px-3 py-1.5 font-black text-white cursor-pointer">開啟擷取視窗</button>
                 </section>
@@ -1350,6 +1348,13 @@
                 </button>
             </div>
         </div>
+    </div>
+
+    <!-- 常駐提醒：斷線、重複開啟等需要處理的狀況 -->
+    <div id="noticeBar" role="alert" class="hidden fixed top-2 inset-x-2 z-[64] mx-auto max-w-[560px] items-center gap-2.5 rounded-xl border-2 border-[#132A46] bg-[#FDE68A] px-3 py-2 text-xs font-black text-[#132A46] shadow-[3px_3px_0_#132A46]">
+        <span id="noticeText" class="min-w-0 flex-1 leading-relaxed"></span>
+        <button type="button" id="noticeActionBtn" onclick="runNoticeAction()" class="hidden shrink-0 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] border-2 border-[#132A46] px-2.5 py-1 text-white cursor-pointer"></button>
+        <button type="button" onclick="dismissNotice()" aria-label="關閉提醒" class="shrink-0 w-6 h-6 rounded-md bg-white border border-[#132A46] leading-none cursor-pointer">×</button>
     </div>
 
     <!-- 輕量浮動提示條 -->
