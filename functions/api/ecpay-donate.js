@@ -8,6 +8,14 @@
 const BROWSER_UA =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
+// Lets the stream mascot page (opened from file:// in OBS, so its origin is "null") read the answer.
+// No cookies are involved, and callers must already hold the Donate ID.
+const RESPONSE_HEADERS = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*'
+};
+
 export async function onRequestPost(context) {
     try {
         const body = await context.request.json();
@@ -19,7 +27,7 @@ export async function onRequestPost(context) {
                 JSON.stringify({ error: '網址格式不正確，請貼上綠界後台的完整「贊助成功動畫網址」' }),
                 {
                     status: 400,
-                    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+                    headers: RESPONSE_HEADERS
                 }
             );
         }
@@ -84,7 +92,7 @@ export async function onRequestPost(context) {
                 }),
                 {
                     status: 422,
-                    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+                    headers: RESPONSE_HEADERS
                 }
             );
         }
@@ -99,16 +107,13 @@ export async function onRequestPost(context) {
             }),
             {
                 status: 200,
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Cache-Control': 'no-store'
-                }
+                headers: RESPONSE_HEADERS
             }
         );
     } catch {
         return new Response(JSON.stringify({ error: '無法連線至綠界伺服器，請稍後再試' }), {
             status: 502,
-            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+            headers: RESPONSE_HEADERS
         });
     }
 }
