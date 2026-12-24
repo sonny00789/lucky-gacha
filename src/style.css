@@ -321,3 +321,100 @@ body {
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+.obs-view,
+.obs-view body {
+    background: transparent;
+    overflow: hidden;
+}
+
+.obs-view.obs-green body {
+    background: #00FF00;
+}
+
+.obs-view body {
+    padding: 0;
+    pointer-events: none;
+}
+
+.obs-view body > :not(main, #obsWaiting, #revealModal),
+.obs-view .obs-hide {
+    display: none;
+}
+
+.obs-view #revealModal {
+    padding: 0;
+    background: transparent;
+    backdrop-filter: none;
+}
+
+.obs-view #revealModal > div {
+    flex: none;
+    width: 400px;
+    max-height: none;
+}
+
+.obs-view #extendedContentPanel {
+    max-height: none;
+    overflow: visible;
+    overflow-wrap: anywhere;
+}
+
+.obs-view main {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: none;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+    scale: none;
+    transform: none;
+}
+
+.obs-view .window-gacha-dots {
+    flex: none;
+    padding: 0;
+    background: none;
+}
+
+.obs-view .window-gacha-dots > div {
+    display: block;
+}
+
+.obs-view #gachaMachine {
+    width: 330px;
+    max-width: none;
+    filter: none;
+}
+
+.obs-view #marqueeBoard,
+.obs-view #machineFeet > div {
+    box-shadow: none;
+}
+
+.obs-view .toy-3d-shell {
+    box-shadow:
+        inset 0 2px 3px #fff,
+        inset 0 -3px 6px rgba(148, 163, 184, 0.18),
+        inset 3px 0 6px rgba(255, 255, 255, 0.9),
+        inset -3px 0 6px rgba(203, 213, 225, 0.35);
+}
+
+.obs-view .toy-3d-body {
+    box-shadow:
+        inset 0 2px 3px #fff,
+        inset 0 -8px 14px rgba(148, 163, 184, 0.22);
+}
+
+.obs-view #machineTopCap {
+    box-shadow: inset 0 3px 4px rgba(255, 255, 255, 0.55);
+}
+
+.obs-view #machineBottomBase {
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35);
+}

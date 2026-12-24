@@ -1,5 +1,9 @@
 import './style.css';
 
+const isObsView = document.documentElement.classList.contains('obs-view');
+const obsChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('gacha_obs_v1') : null;
+const obsPageUrl = location.origin + location.pathname;
+
 const PRESETS = {
     lunch: ['日式厚切豬排丼', '濃郁豚骨拉麵', '泰式打拋豬飯', '炙燒鮭魚親子丼', '起司牛肉漢堡', '韓式泡菜豆腐鍋', '松露奶油燉飯', '鮮蝦紅油抄手'],
     fortune: ['大吉：心想事成，好運連連', '吉：貴人相助，順心如意', '財運：意外小確幸降臨', '元氣：喝杯喜歡的飲料充電吧', '人緣：保持微笑，好事自然發生', '悠閒：今晚準時休息放鬆'],
@@ -93,11 +97,115 @@ const state = {
     currentDrawnIndex: -1,
     currentCapsuleColor: CAPSULE_PALETTE[0],
     isCapsuleOpened: false,
+    isRevealOpen: false,
+    drawnAt: null,
+    extendedIdeas: [],
     crankAngle: 0,
     isBulkEditing: false
 };
 
-window.__gachaState = state;
+if (!isObsView) window.__gachaState = state;
+
+let obsSyncQueued = false;
+let obsFx;
+
+function syncObs(fx) {
+    if (!obsChannel || isObsView) return;
+    if (fx) obsFx = fx;
+    if (obsSyncQueued) return;
+    obsSyncQueued = true;
+    queueMicrotask(() => {
+        const { appMode, allItems, availablePool, ytPool, itemColors, removeAfterDraw, machineStyle, theme,
+            marquee, hasDroppedCapsule, isCapsuleOpened, currentDrawnItem, currentDrawnSuperChat,
+            currentCapsuleColor, isRevealOpen, drawnAt, extendedIdeas, ytLive } = state;
+        const showResult = isRevealOpen && isCapsuleOpened;
+        let obsSuperChat = null;
+        if (currentDrawnSuperChat) {
+            const { id, author, amount, message, sourceLabel, isSticker } = currentDrawnSuperChat;
+            obsSuperChat = showResult ? { id, author, amount, message, sourceLabel, isSticker } : { id };
+        }
+        obsChannel.postMessage({
+            type: 'state',
+            fx: obsFx,
+            snapshot: {
+                appMode, allItems, availablePool, itemColors, removeAfterDraw, machineStyle, theme,
+                marquee: { subTitle: marquee.subTitle, mainTitle: marquee.mainTitle },
+                ytPool: ytPool.map(({ id }) => ({ id })),
+                hasDroppedCapsule,
+                isCapsuleOpened,
+                isRevealOpen,
+                drawnAt,
+                extendedIdeas: showResult ? extendedIdeas : [],
+                currentDrawnItem: appMode === 'normal' ? currentDrawnItem : null,
+                currentDrawnSuperChat: obsSuperChat,
+                currentCapsuleColor: { gradient: currentCapsuleColor.gradient },
+                ytLive: { isConnected: Boolean(ytLive.isConnected) }
+            }
+        });
+        obsSyncQueued = false;
+        obsFx = undefined;
+    });
+}
+
+function initObsView() {
+    document.title = '扭蛋機擷取';
+    document.querySelector('main').inert = true;
+    const machine = document.getElementById('gachaMachine');
+    const waiting = document.getElementById('obsWaiting');
+    const revealModal = document.getElementById('revealModal');
+    const revealCard = revealModal.firstElementChild;
+    revealModal.inert = true;
+    const fitReveal = () => {
+        if (revealCard.offsetHeight === 0) return;
+        const machineWidth = machine.offsetWidth * Number(machine.parentElement.style.scale);
+        // Keep the card's 6px shadow inside the viewport, too.
+        revealCard.style.scale = Math.min(
+            machineWidth * 0.96 / revealCard.offsetWidth,
+            innerWidth / (revealCard.offsetWidth + 12),
+            innerHeight / (revealCard.offsetHeight + 12)
+        );
+    };
+    const fitMachine = () => {
+        const scale = 0.88 * Math.min(innerWidth / machine.offsetWidth, innerHeight / machine.offsetHeight);
+        machine.parentElement.style.scale = scale;
+        fitReveal();
+    };
+    fitMachine();
+    window.addEventListener('resize', fitMachine);
+    new ResizeObserver(fitReveal).observe(revealCard);
+    waiting.classList.remove('hidden');
+    if (!obsChannel) return;
+    obsChannel.onmessage = ({ data }) => {
+        if (data?.type !== 'state') return;
+        const { ytLive, ...snapshot } = data.snapshot;
+        const { isRevealOpen: wasOpen, isCapsuleOpened: wasCracked, drawnAt, extendedIdeas } = state;
+        Object.assign(state, snapshot);
+        state.ytLive.isConnected = ytLive.isConnected;
+        waiting.remove();
+        applyMachineAppearance();
+        renderMarqueeBoard();
+        updateUIControls();
+        if (data.fx === 'spin') animateMachineSpin();
+        renderChamberCapsules(data.fx === 'mix' || data.fx === 'spin');
+        if (data.fx === 'drop') animateCapsuleDrop();
+        else renderChuteCapsule();
+        if (state.isRevealOpen) {
+            const newReveal = !wasOpen || drawnAt !== state.drawnAt;
+            if (newReveal) renderClosedCapsule();
+            if (state.isCapsuleOpened && (newReveal || !wasCracked)) {
+                if (newReveal) fitReveal();
+                renderCrackedCapsule();
+            } else if (state.isCapsuleOpened && !revealPaperTimer &&
+                JSON.stringify(extendedIdeas) !== JSON.stringify(state.extendedIdeas)) {
+                renderExtendedIdeas(state.extendedIdeas);
+            }
+        } else if (wasOpen) {
+            hideRevealModal();
+        }
+        fitMachine();
+    };
+    obsChannel.postMessage({ type: 'hello' });
+}
 
 // --- 前導 LOGO 影片控制（預設有聲，瀏覽器阻擋時自動靜音起播、點擊恢復聲音） ---
 let introDismissed = false;
@@ -173,24 +281,62 @@ function closeCompanyModal() {
     m.classList.remove('flex');
 }
 
-async function copyCompanyEmail() {
-    const email = 'contact@caeloradigital.com';
+async function copyText(text, btn, successMessage) {
     try {
-        await navigator.clipboard.writeText(email);
+        await navigator.clipboard.writeText(text);
     } catch {
         const ta = document.createElement('textarea');
-        ta.value = email;
+        ta.value = text;
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
+        try {
+            if (!document.execCommand('copy')) throw new Error();
+        } catch {
+            showToast('無法複製，請手動選取文字後複製');
+            return;
+        } finally {
+            ta.remove();
+        }
     }
-    const btn = document.getElementById('copyCompanyEmailBtn');
     if (btn) {
         btn.textContent = '已複製';
         setTimeout(() => { btn.textContent = '複製'; }, 1800);
     }
-    showToast('已複製聯絡信箱 contact@caeloradigital.com');
+    showToast(successMessage);
+}
+
+function copyCompanyEmail() {
+    const email = 'contact@caeloradigital.com';
+    return copyText(email, document.getElementById('copyCompanyEmailBtn'), `已複製聯絡信箱 ${email}`);
+}
+
+function openObsModal() {
+    document.getElementById('obsControlUrl').value = obsPageUrl;
+    document.getElementById('obsCaptureUrl').value = obsPageUrl + '?obs';
+    const modal = document.getElementById('obsModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeObsModal() {
+    const modal = document.getElementById('obsModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+function copyObsUrl(id, btn) {
+    return copyText(document.getElementById(id).value, btn, '已複製網址');
+}
+
+let obsCaptureWindow;
+
+function openObsCaptureWindow() {
+    if (obsCaptureWindow && !obsCaptureWindow.closed) {
+        obsCaptureWindow.focus();
+        return;
+    }
+    obsCaptureWindow = window.open(obsPageUrl + '?obs=green', 'gachaObsCapture', 'popup,width=480,height=820');
+    if (!obsCaptureWindow) showToast('擷取視窗遭瀏覽器阻擋，請允許這個網站開啟彈出式視窗');
 }
 
 function getActivePool() {
@@ -258,7 +404,7 @@ function createNoiseBuffer(ctx, duration) {
 }
 
 function playTone(type) {
-    if (!state.soundEnabled) return;
+    if (isObsView || !state.soundEnabled) return;
     try {
         unlockWebAudio();
         if (!audioCtx) return;
@@ -347,7 +493,7 @@ function loadSavedState() {
             if (Array.isArray(parsed.history)) state.history = parsed.history;
             if (Array.isArray(parsed.ytPool)) state.ytPool = parsed.ytPool;
             if (Array.isArray(parsed.ytHistory)) state.ytHistory = parsed.ytHistory;
-            if (parsed.ytConfig && typeof parsed.ytConfig === 'object') {
+            if (!isObsView && parsed.ytConfig && typeof parsed.ytConfig === 'object') {
                 const isLegacyYtConfig = !parsed.ytConfig.currency;
                 const { apiKey: _ignoreStoredKey, ...safeYtConfig } = parsed.ytConfig;
                 state.ytConfig = { ...state.ytConfig, ...safeYtConfig };
@@ -359,10 +505,12 @@ function loadSavedState() {
             if (parsed.theme) state.theme = parsed.theme;
             if (parsed.marquee) state.marquee = { ...state.marquee, ...parsed.marquee };
         }
-        const sessionKey = sessionStorage.getItem('gacha_yt_api_key_session');
-        if (sessionKey) state.ytConfig.apiKey = sessionKey;
-        const sessionEcpay = sessionStorage.getItem('gacha_ecpay_url_session');
-        if (sessionEcpay) state.ytConfig.ecpayUrl = sessionEcpay;
+        if (!isObsView) {
+            const sessionKey = sessionStorage.getItem('gacha_yt_api_key_session');
+            if (sessionKey) state.ytConfig.apiKey = sessionKey;
+            const sessionEcpay = sessionStorage.getItem('gacha_ecpay_url_session');
+            if (sessionEcpay) state.ytConfig.ecpayUrl = sessionEcpay;
+        }
     } catch {}
     syncItemColors();
 }
@@ -400,6 +548,7 @@ function flushStateToStorageNow() {
 }
 
 function saveStateToStorage(immediate = false) {
+    if (isObsView) return;
     if (immediate) {
         flushStateToStorageNow();
         return;
@@ -512,6 +661,7 @@ function renderChamberCapsules(animateMix = false) {
             }
         });
     }
+    syncObs(animateMix ? 'mix' : undefined);
 }
 
 function renderMarqueeBoard() {
@@ -519,6 +669,7 @@ function renderMarqueeBoard() {
     const mainText = state.marquee.mainTitle || '今日幸運扭蛋';
     ['marqueeSubTitle', 'modalMarqueeSubPreview'].forEach((id) => { const el = document.getElementById(id); if (el) el.textContent = subText; });
     ['marqueeMainTitle', 'modalMarqueeMainPreview'].forEach((id) => { const el = document.getElementById(id); if (el) el.textContent = mainText; });
+    syncObs();
 }
 
 function renderDesktopPoolTags() {
@@ -669,6 +820,7 @@ function applyMachineAppearance() {
         if (lowerBody) { lowerBody.className = 'toy-3d-body p-4 rounded-b-3xl relative transition-all'; lowerBody.style.background = (theme === 'limeGreen' || theme === 'yellowBlue') ? p.body : ''; }
         if (bottomBase) bottomBase.className = 'toy-3d-cap h-4 mx-3 rounded-b-2xl shadow-[0_18px_32px_-4px_rgba(15,23,42,0.34),inset_0_1px_1px_rgba(255,255,255,0.35)]';
     }
+    syncObs();
 }
 
 function updateUIControls() {
@@ -744,8 +896,11 @@ function updateUIControls() {
     const crankLabel = document.getElementById('crankLabelTag');
     if (crankLabel) crankLabel.textContent = state.hasDroppedCapsule ? '請先取蛋' : '轉動把手';
 
-    renderDesktopPoolTags();
-    renderRecentHistory();
+    if (!isObsView) {
+        renderDesktopPoolTags();
+        renderRecentHistory();
+    }
+    syncObs();
 }
 
 function resetYtModeData() {
@@ -807,6 +962,39 @@ function toggleSound() {
 
 function handleMainAction() { if (state.hasDroppedCapsule) openDroppedCapsule(); else spinGachapon(); }
 
+function animateMachineSpin() {
+    const crankLabel = document.getElementById('crankLabelTag');
+    if (crankLabel) crankLabel.textContent = '轉動中…';
+
+    const crankHandle = document.getElementById('crankHandle');
+    if (crankHandle) { crankHandle.classList.remove('animate-crank-spin'); void crankHandle.offsetWidth; crankHandle.classList.add('animate-crank-spin'); }
+
+    const machine = document.getElementById('gachaMachine');
+    machine.classList.remove('animate-machine-shake'); void machine.offsetWidth; machine.classList.add('animate-machine-shake');
+}
+
+function renderChuteCapsule() {
+    const droppedEl = document.getElementById('droppedCapsule');
+    document.getElementById('chuteEmptyHint').classList.toggle('hidden', state.hasDroppedCapsule);
+    if (state.hasDroppedCapsule) droppedEl.style.background = state.currentCapsuleColor.gradient;
+    droppedEl.classList.toggle('hidden', !state.hasDroppedCapsule);
+}
+
+function animateCapsuleDrop() {
+    const randomEndRot = Math.round((Math.random() - 0.5) * 96);
+    const randomStartRot = randomEndRot + (Math.random() > 0.5 ? 75 : -75);
+    const randomOffsetX = Math.round((Math.random() - 0.5) * 8);
+    const droppedEl = document.getElementById('droppedCapsule');
+    renderChuteCapsule();
+    droppedEl.style.setProperty('--drop-end-rot', `${randomEndRot}deg`);
+    droppedEl.style.setProperty('--drop-start-rot', `${randomStartRot}deg`);
+    droppedEl.style.setProperty('--drop-x', `${randomOffsetX}px`);
+    droppedEl.classList.remove('animate-drop-chute'); void droppedEl.offsetWidth; droppedEl.classList.add('animate-drop-chute');
+
+    const chuteSlot = document.getElementById('chuteSlot');
+    if (chuteSlot) { chuteSlot.classList.remove('animate-chute-impact'); void chuteSlot.offsetWidth; setTimeout(() => chuteSlot.classList.add('animate-chute-impact'), 310); }
+}
+
 function spinGachapon() {
     if (state.isSpinning) return;
     if (state.hasDroppedCapsule) { openDroppedCapsule(); return; }
@@ -821,16 +1009,9 @@ function spinGachapon() {
     updateUIControls();
     playTone('crank');
 
-    const crankLabel = document.getElementById('crankLabelTag');
-    const chuteSlot = document.getElementById('chuteSlot');
-    if (crankLabel) crankLabel.textContent = '轉動中...';
-
-    const crankHandle = document.getElementById('crankHandle');
-    if (crankHandle) { crankHandle.classList.remove('animate-crank-spin'); void crankHandle.offsetWidth; crankHandle.classList.add('animate-crank-spin'); }
-
-    const machine = document.getElementById('gachaMachine');
-    machine.classList.remove('animate-machine-shake'); void machine.offsetWidth; machine.classList.add('animate-machine-shake');
+    animateMachineSpin();
     renderChamberCapsules(true);
+    syncObs('spin');
 
     setTimeout(() => {
         syncItemColors();
@@ -852,25 +1033,16 @@ function spinGachapon() {
         state.isSpinning = false;
         state.hasDroppedCapsule = true;
         state.isCapsuleOpened = false;
+        state.drawnAt = Date.now();
 
         saveStateToStorage();
         renderChamberCapsules(false);
 
-        const randomEndRot = Math.round((Math.random() - 0.5) * 96);
-        const randomStartRot = randomEndRot + (Math.random() > 0.5 ? 75 : -75);
-        const randomOffsetX = Math.round((Math.random() - 0.5) * 8);
-        const droppedEl = document.getElementById('droppedCapsule');
-        document.getElementById('chuteEmptyHint').classList.add('hidden');
-        droppedEl.style.background = state.currentCapsuleColor.gradient;
-        droppedEl.style.setProperty('--drop-end-rot', `${randomEndRot}deg`);
-        droppedEl.style.setProperty('--drop-start-rot', `${randomStartRot}deg`);
-        droppedEl.style.setProperty('--drop-x', `${randomOffsetX}px`);
-        droppedEl.classList.remove('hidden', 'animate-drop-chute'); void droppedEl.offsetWidth; droppedEl.classList.add('animate-drop-chute');
-
-        if (chuteSlot) { chuteSlot.classList.remove('animate-chute-impact'); void chuteSlot.offsetWidth; setTimeout(() => chuteSlot.classList.add('animate-chute-impact'), 310); }
+        animateCapsuleDrop();
         playTone('drop');
         applyMachineAppearance();
         updateUIControls();
+        syncObs('drop');
         showToast('扭蛋已掉入取物口');
     }, 680);
 }
@@ -878,6 +1050,17 @@ function spinGachapon() {
 function openDroppedCapsule() {
     if (!state.hasDroppedCapsule || !state.currentDrawnItem) { showToast('請先轉動把手轉出扭蛋'); return; }
     state.isCapsuleOpened = false;
+    state.isRevealOpen = true;
+    state.extendedIdeas = [];
+    renderClosedCapsule();
+    syncObs();
+}
+
+let revealPaperTimer;
+
+function renderClosedCapsule() {
+    clearTimeout(revealPaperTimer);
+    revealPaperTimer = undefined;
     const modal = document.getElementById('revealModal');
     const stage = document.getElementById('capsuleStage');
     const capsuleObj = document.getElementById('interactiveCapsule');
@@ -898,23 +1081,6 @@ function openDroppedCapsule() {
     document.getElementById('revealStatusBadge').textContent = '獲得一顆扭蛋';
 
     const isYtSc = Boolean(state.currentDrawnSuperChat);
-    const paperBadge = document.getElementById('paperCategoryBadge');
-    const amountBadge = document.getElementById('drawnAmountSubBadge');
-    if (isYtSc) {
-        const srcLabel = state.currentDrawnSuperChat.sourceLabel || (state.currentDrawnSuperChat.isSticker ? '超級貼圖' : 'Super Chat');
-        if (paperBadge) paperBadge.textContent = `${srcLabel}得主`;
-        document.getElementById('drawnResultText').textContent = state.currentDrawnSuperChat.author;
-        if (amountBadge) {
-            amountBadge.querySelector('span').textContent = `${state.currentDrawnSuperChat.amount}・${srcLabel}`;
-            amountBadge.classList.remove('hidden');
-        }
-    } else {
-        if (paperBadge) paperBadge.textContent = '扭蛋內容';
-        document.getElementById('drawnResultText').textContent = state.currentDrawnItem;
-        if (amountBadge) amountBadge.classList.add('hidden');
-    }
-    document.getElementById('drawnTimestamp').textContent = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
     document.getElementById('extendedContentPanel').classList.add('hidden');
     document.getElementById('extendedContentList').innerHTML = '';
     const keyBox = document.getElementById('geminiKeySetupBox');
@@ -986,6 +1152,20 @@ function crackOpenCapsule() {
     }
 
     playTone('pop');
+    renderCrackedCapsule();
+    syncObs();
+}
+
+function renderCrackedCapsule() {
+    const sc = state.currentDrawnSuperChat;
+    const amountBadge = document.getElementById('drawnAmountSubBadge');
+    const srcLabel = sc && (sc.sourceLabel || (sc.isSticker ? '超級貼圖' : 'Super Chat'));
+    document.getElementById('paperCategoryBadge').textContent = sc ? `${srcLabel}得主` : '扭蛋內容';
+    document.getElementById('drawnResultText').textContent = sc ? sc.author : state.currentDrawnItem;
+    amountBadge.querySelector('span').textContent = sc ? `${sc.amount}・${srcLabel}` : '';
+    amountBadge.classList.toggle('hidden', !sc);
+    document.getElementById('drawnTimestamp').textContent = new Date(state.drawnAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
     spawnConfettiBurst();
     const stage = document.getElementById('capsuleStage');
     const capsuleObj = document.getElementById('interactiveCapsule');
@@ -998,23 +1178,32 @@ function crackOpenCapsule() {
     topHalf.style.transform = 'translateY(-78px) translateX(-18px) rotate(-26deg)'; topHalf.style.opacity = '0';
     bottomHalf.style.transform = 'translateY(78px) translateX(18px) rotate(22deg)'; bottomHalf.style.opacity = '0';
 
-    setTimeout(() => {
+    revealPaperTimer = setTimeout(() => {
+        revealPaperTimer = undefined;
         const paperCard = document.getElementById('fortunePaperCard');
         const actionsBox = document.getElementById('revealActions');
         paperCard.classList.remove('scale-50', 'opacity-0', 'pointer-events-none'); paperCard.classList.add('scale-100', 'opacity-100');
         actionsBox.classList.remove('hidden'); actionsBox.classList.add('flex');
         if (state.currentDrawnSuperChat) toggleSuperChatMessagePanel();
+        else if (isObsView && state.extendedIdeas.length) renderExtendedIdeas(state.extendedIdeas);
     }, 160);
 }
 
-function closeRevealModal() {
+function hideRevealModal() {
+    clearTimeout(revealPaperTimer);
+    revealPaperTimer = undefined;
     const modal = document.getElementById('revealModal');
     modal.classList.add('hidden'); modal.classList.remove('flex');
-    state.hasDroppedCapsule = false; state.currentDrawnItem = null; state.currentDrawnSuperChat = null;
-    document.getElementById('droppedCapsule').classList.add('hidden');
-    document.getElementById('chuteEmptyHint').classList.remove('hidden');
     const stage = document.getElementById('capsuleStage');
     if (stage) stage.querySelectorAll('.confetti-piece').forEach((el) => el.remove());
+}
+
+function closeRevealModal() {
+    hideRevealModal();
+    state.isRevealOpen = false;
+    state.extendedIdeas = [];
+    state.hasDroppedCapsule = false; state.currentDrawnItem = null; state.currentDrawnSuperChat = null;
+    renderChuteCapsule();
     applyMachineAppearance(); updateUIControls();
 }
 
@@ -1122,6 +1311,8 @@ async function callGeminiExtendApi(apiKey, payload, withSearch = true) {
 
 async function generateExtendedContent() {
     if (!state.currentDrawnItem) return;
+    const drawnAt = state.drawnAt;
+    const isCurrentReveal = () => state.isRevealOpen && state.isCapsuleOpened && state.drawnAt === drawnAt;
     const apiKey = getGeminiApiKey();
     if (!apiKey) {
         openGeminiKeySetup();
@@ -1198,18 +1389,14 @@ async function generateExtendedContent() {
         const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
         const items = (JSON.parse(cleaned).suggestions || []).slice(0, 4);
         if (items.length === 0) throw new Error('No suggestions');
+        if (!isCurrentReveal()) return;
 
-        listEl.innerHTML = items.map((item) => `
-            <div class="bg-white border border-[#132A46] rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 hover:bg-[#E0F2FE]/50 transition-colors">
-                <div class="min-w-0">
-                    <div class="text-xs font-black text-[#132A46] truncate">${escapeHtml(item.title)}</div>
-                    <div class="text-[11px] font-bold text-slate-500 truncate">${escapeHtml(item.detail)}</div>
-                </div>
-                <button type="button" onclick="addExtendedIdeaToPool(this, ${JSON.stringify(item.title).replace(/"/g, '&quot;')})" class="shrink-0 px-2 py-1 rounded-md bg-[#E0F2FE] hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">+ 裝入</button>
-            </div>
-        `).join('');
+        state.extendedIdeas = items.map(({ title, detail }) => ({ title, detail }));
+        renderExtendedIdeas(state.extendedIdeas);
+        syncObs();
         btnText.textContent = '重新延伸';
     } catch (err) {
+        if (!isCurrentReveal()) return;
         if (err?.status === 401 || err?.status === 403) {
             setGeminiApiKey('');
             openGeminiKeySetup('這把金鑰好像不太對，再檢查一下有沒有漏複製字喔。');
@@ -1222,8 +1409,22 @@ async function generateExtendedContent() {
             btnText.textContent = '重試延伸';
         }
     } finally {
-        btn.disabled = false;
+        if (isCurrentReveal()) btn.disabled = false;
     }
+}
+
+function renderExtendedIdeas(items) {
+    document.getElementById('extendedPanelTitle').innerHTML = '<span class="w-2 h-2 rounded-full bg-[#0284C7]"></span><span>延伸靈感推薦</span>';
+    document.getElementById('extendedContentList').innerHTML = items.map((item) => `
+        <div class="bg-white border border-[#132A46] rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 hover:bg-[#E0F2FE]/50 transition-colors">
+            <div class="min-w-0">
+                <div class="text-xs font-black text-[#132A46] truncate">${escapeHtml(item.title)}</div>
+                <div class="text-[11px] font-bold text-slate-500 truncate">${escapeHtml(item.detail)}</div>
+            </div>
+            <button type="button" onclick="addExtendedIdeaToPool(this, ${escapeHtml(JSON.stringify(item.title)).replace(/"/g, '&quot;')})" class="obs-hide shrink-0 px-2 py-1 rounded-md bg-[#E0F2FE] hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">+ 裝入</button>
+        </div>
+    `).join('');
+    document.getElementById('extendedContentPanel').classList.toggle('hidden', items.length === 0);
 }
 
 function addExtendedIdeaToPool(btnEl, ideaTitle) {
@@ -2355,7 +2556,8 @@ function renderTutorialStep() {
                     <span class="px-3 py-1 rounded-full bg-[#0284C7] text-white text-xs font-black">+ 填裝</span>
                 </div>
                 <div class="text-[11px] font-black text-[#0284C7]">↑ 點左邊這塊銘牌，即可切換「自訂模式 / 直播贊助」</div>
-            </div>`;
+            </div>
+            <p class="rounded-lg bg-[#FDE68A]/55 px-2.5 py-2 text-xs font-bold text-[#132A46]">要用 OBS 直播嗎？如果在 OBS 裡操作扭蛋機，贊助串接要在 OBS 裡重新設定一次。完整步驟請點上方的「OBS」。</p>`;
     } else {
         bodyEl.innerHTML = `
             <div class="inline-flex self-center items-center px-3 py-0.5 rounded-full bg-[#E0F2FE] border border-[#132A46] text-[11px] font-black text-[#132A46]">準備開轉</div>
@@ -2400,7 +2602,7 @@ function finishTutorial() {
 
 function escapeHtml(text) { const d = document.createElement('div'); d.textContent = text; return d.innerHTML; }
 
-document.addEventListener('keydown', (e) => {
+if (!isObsView) document.addEventListener('keydown', (e) => {
     const introOpen = !document.getElementById('introOverlay')?.classList.contains('hidden');
     if (introOpen) {
         if (e.key === 'Escape' || e.code === 'Space' || e.key === 'Enter') {
@@ -2411,6 +2613,7 @@ document.addEventListener('keydown', (e) => {
     }
 
     const companyOpen = !document.getElementById('companyModal').classList.contains('hidden');
+    const obsOpen = !document.getElementById('obsModal').classList.contains('hidden');
     const tutorialOpen = !document.getElementById('tutorialModal').classList.contains('hidden');
     const screenshotOpen = !document.getElementById('screenshotPreviewModal').classList.contains('hidden');
     const confirmOpen = !document.getElementById('confirmModal').classList.contains('hidden');
@@ -2422,6 +2625,7 @@ document.addEventListener('keydown', (e) => {
     const revealOpen = !document.getElementById('revealModal').classList.contains('hidden');
 
     if (e.key === 'Escape') {
+        if (obsOpen) { closeObsModal(); return; }
         if (companyOpen) { closeCompanyModal(); return; }
         if (tutorialOpen) { if (!isTutorialRequired) finishTutorial(); return; }
         if (screenshotOpen) { closeScreenshotPreviewModal(); return; }
@@ -2434,9 +2638,11 @@ document.addEventListener('keydown', (e) => {
         if (revealOpen) closeRevealModal();
         return;
     }
-    if (companyOpen || tutorialOpen || screenshotOpen || confirmOpen || marqueeOpen || settingsOpen || historyOpen || ytConfigOpen || ytPoolOpen) return;
+    if (obsOpen || companyOpen || tutorialOpen || screenshotOpen || confirmOpen || marqueeOpen || settingsOpen || historyOpen || ytConfigOpen || ytPoolOpen) return;
     if (e.code === 'Space' || e.key === 'Enter') {
-        const tag = document.activeElement?.tagName;
+        const activeEl = document.activeElement;
+        const tag = activeEl?.tagName;
+        if (activeEl?.id === 'obsSettingsBtn') return;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         e.preventDefault();
         if (revealOpen) { if (!state.isCapsuleOpened) crackOpenCapsule(); else closeRevealModal(); }
@@ -2445,12 +2651,16 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Expose functions globally for inline HTML handlers
-Object.assign(window, {
+if (!isObsView) Object.assign(window, {
     dismissIntro,
     unmuteIntroIfNeeded,
     openCompanyModal,
     closeCompanyModal,
     copyCompanyEmail,
+    openObsModal,
+    closeObsModal,
+    copyObsUrl,
+    openObsCaptureWindow,
     toggleSound,
     openTutorialModal,
     goToTutorialStep,
@@ -2526,6 +2736,13 @@ function initApp() {
     renderMarqueeBoard();
     renderChamberCapsules(false);
     updateUIControls();
+    if (isObsView) {
+        initObsView();
+        return;
+    }
+    if (obsChannel) obsChannel.onmessage = ({ data }) => {
+        if (data?.type === 'hello') syncObs();
+    };
     if (!state.soundEnabled) {
         document.querySelectorAll('.sound-toggle-btn').forEach((btn) => {
             btn.querySelector('.sound-on-icon').classList.add('hidden');
