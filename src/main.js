@@ -1,5 +1,9 @@
 import './style.css';
 
+const isObsView = document.documentElement.classList.contains('obs-view');
+const obsChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('gacha_obs_v1') : null;
+const obsPageUrl = location.origin + location.pathname;
+
 const PRESETS = {
     lunch: ['日式厚切豬排丼', '濃郁豚骨拉麵', '泰式打拋豬飯', '炙燒鮭魚親子丼', '起司牛肉漢堡', '韓式泡菜豆腐鍋', '松露奶油燉飯', '鮮蝦紅油抄手'],
     fortune: ['大吉：心想事成，好運連連', '吉：貴人相助，順心如意', '財運：意外小確幸降臨', '元氣：喝杯喜歡的飲料充電吧', '人緣：保持微笑，好事自然發生', '悠閒：今晚準時休息放鬆'],
@@ -97,7 +101,70 @@ const state = {
     isBulkEditing: false
 };
 
-window.__gachaState = state;
+if (!isObsView) window.__gachaState = state;
+
+let obsSyncQueued = false;
+let obsFx;
+
+function syncObs(fx) {
+    if (!obsChannel || isObsView) return;
+    if (fx) obsFx = fx;
+    if (obsSyncQueued) return;
+    obsSyncQueued = true;
+    queueMicrotask(() => {
+        const { appMode, allItems, availablePool, ytPool, itemColors, removeAfterDraw, machineStyle, theme,
+            marquee, hasDroppedCapsule, isCapsuleOpened, currentDrawnItem, currentDrawnSuperChat,
+            currentCapsuleColor, ytLive } = state;
+        obsChannel.postMessage({
+            type: 'state',
+            fx: obsFx,
+            snapshot: {
+                appMode, allItems, availablePool, itemColors, removeAfterDraw, machineStyle, theme,
+                marquee: { subTitle: marquee.subTitle, mainTitle: marquee.mainTitle },
+                ytPool: ytPool.map(({ id }) => ({ id })),
+                hasDroppedCapsule,
+                isCapsuleOpened,
+                currentDrawnItem: appMode === 'normal' ? currentDrawnItem : null,
+                currentDrawnSuperChat: currentDrawnSuperChat ? { id: currentDrawnSuperChat.id } : null,
+                currentCapsuleColor: { gradient: currentCapsuleColor.gradient },
+                ytLive: { isConnected: Boolean(ytLive.isConnected) }
+            }
+        });
+        obsSyncQueued = false;
+        obsFx = undefined;
+    });
+}
+
+function initObsView() {
+    document.title = '扭蛋機擷取';
+    document.querySelector('main').inert = true;
+    const machine = document.getElementById('gachaMachine');
+    const waiting = document.getElementById('obsWaiting');
+    const fitMachine = () => {
+        const scale = 0.88 * Math.min(innerWidth / machine.offsetWidth, innerHeight / machine.offsetHeight);
+        machine.parentElement.style.scale = scale;
+    };
+    fitMachine();
+    window.addEventListener('resize', fitMachine);
+    waiting.classList.remove('hidden');
+    if (!obsChannel) return;
+    obsChannel.onmessage = ({ data }) => {
+        if (data?.type !== 'state') return;
+        const { ytLive, ...snapshot } = data.snapshot;
+        Object.assign(state, snapshot);
+        state.ytLive.isConnected = ytLive.isConnected;
+        waiting.remove();
+        applyMachineAppearance();
+        renderMarqueeBoard();
+        updateUIControls();
+        if (data.fx === 'spin') animateMachineSpin();
+        renderChamberCapsules(data.fx === 'mix' || data.fx === 'spin');
+        if (data.fx === 'drop') animateCapsuleDrop();
+        else renderChuteCapsule();
+        fitMachine();
+    };
+    obsChannel.postMessage({ type: 'hello' });
+}
 
 // --- 前導 LOGO 影片控制（預設有聲，瀏覽器阻擋時自動靜音起播、點擊恢復聲音） ---
 let introDismissed = false;
@@ -173,24 +240,62 @@ function closeCompanyModal() {
     m.classList.remove('flex');
 }
 
-async function copyCompanyEmail() {
-    const email = 'contact@caeloradigital.com';
+async function copyText(text, btn, successMessage) {
     try {
-        await navigator.clipboard.writeText(email);
+        await navigator.clipboard.writeText(text);
     } catch {
         const ta = document.createElement('textarea');
-        ta.value = email;
+        ta.value = text;
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
+        try {
+            if (!document.execCommand('copy')) throw new Error();
+        } catch {
+            showToast('無法複製，請手動選取文字後複製');
+            return;
+        } finally {
+            ta.remove();
+        }
     }
-    const btn = document.getElementById('copyCompanyEmailBtn');
     if (btn) {
         btn.textContent = '已複製';
         setTimeout(() => { btn.textContent = '複製'; }, 1800);
     }
-    showToast('已複製聯絡信箱 contact@caeloradigital.com');
+    showToast(successMessage);
+}
+
+function copyCompanyEmail() {
+    const email = 'contact@caeloradigital.com';
+    return copyText(email, document.getElementById('copyCompanyEmailBtn'), `已複製聯絡信箱 ${email}`);
+}
+
+function openObsModal() {
+    document.getElementById('obsControlUrl').value = obsPageUrl;
+    document.getElementById('obsCaptureUrl').value = obsPageUrl + '?obs';
+    const modal = document.getElementById('obsModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeObsModal() {
+    const modal = document.getElementById('obsModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+function copyObsUrl(id, btn) {
+    return copyText(document.getElementById(id).value, btn, '已複製網址');
+}
+
+let obsCaptureWindow;
+
+function openObsCaptureWindow() {
+    if (obsCaptureWindow && !obsCaptureWindow.closed) {
+        obsCaptureWindow.focus();
+        return;
+    }
+    obsCaptureWindow = window.open(obsPageUrl + '?obs=green', 'gachaObsCapture', 'popup,width=480,height=820');
+    if (!obsCaptureWindow) showToast('擷取視窗遭瀏覽器阻擋，請允許這個網站開啟彈出式視窗');
 }
 
 function getActivePool() {
@@ -258,7 +363,7 @@ function createNoiseBuffer(ctx, duration) {
 }
 
 function playTone(type) {
-    if (!state.soundEnabled) return;
+    if (isObsView || !state.soundEnabled) return;
     try {
         unlockWebAudio();
         if (!audioCtx) return;
@@ -347,7 +452,7 @@ function loadSavedState() {
             if (Array.isArray(parsed.history)) state.history = parsed.history;
             if (Array.isArray(parsed.ytPool)) state.ytPool = parsed.ytPool;
             if (Array.isArray(parsed.ytHistory)) state.ytHistory = parsed.ytHistory;
-            if (parsed.ytConfig && typeof parsed.ytConfig === 'object') {
+            if (!isObsView && parsed.ytConfig && typeof parsed.ytConfig === 'object') {
                 const isLegacyYtConfig = !parsed.ytConfig.currency;
                 const { apiKey: _ignoreStoredKey, ...safeYtConfig } = parsed.ytConfig;
                 state.ytConfig = { ...state.ytConfig, ...safeYtConfig };
@@ -359,10 +464,12 @@ function loadSavedState() {
             if (parsed.theme) state.theme = parsed.theme;
             if (parsed.marquee) state.marquee = { ...state.marquee, ...parsed.marquee };
         }
-        const sessionKey = sessionStorage.getItem('gacha_yt_api_key_session');
-        if (sessionKey) state.ytConfig.apiKey = sessionKey;
-        const sessionEcpay = sessionStorage.getItem('gacha_ecpay_url_session');
-        if (sessionEcpay) state.ytConfig.ecpayUrl = sessionEcpay;
+        if (!isObsView) {
+            const sessionKey = sessionStorage.getItem('gacha_yt_api_key_session');
+            if (sessionKey) state.ytConfig.apiKey = sessionKey;
+            const sessionEcpay = sessionStorage.getItem('gacha_ecpay_url_session');
+            if (sessionEcpay) state.ytConfig.ecpayUrl = sessionEcpay;
+        }
     } catch {}
     syncItemColors();
 }
@@ -400,6 +507,7 @@ function flushStateToStorageNow() {
 }
 
 function saveStateToStorage(immediate = false) {
+    if (isObsView) return;
     if (immediate) {
         flushStateToStorageNow();
         return;
@@ -512,6 +620,7 @@ function renderChamberCapsules(animateMix = false) {
             }
         });
     }
+    syncObs(animateMix ? 'mix' : undefined);
 }
 
 function renderMarqueeBoard() {
@@ -519,6 +628,7 @@ function renderMarqueeBoard() {
     const mainText = state.marquee.mainTitle || '今日幸運扭蛋';
     ['marqueeSubTitle', 'modalMarqueeSubPreview'].forEach((id) => { const el = document.getElementById(id); if (el) el.textContent = subText; });
     ['marqueeMainTitle', 'modalMarqueeMainPreview'].forEach((id) => { const el = document.getElementById(id); if (el) el.textContent = mainText; });
+    syncObs();
 }
 
 function renderDesktopPoolTags() {
@@ -669,6 +779,7 @@ function applyMachineAppearance() {
         if (lowerBody) { lowerBody.className = 'toy-3d-body p-4 rounded-b-3xl relative transition-all'; lowerBody.style.background = (theme === 'limeGreen' || theme === 'yellowBlue') ? p.body : ''; }
         if (bottomBase) bottomBase.className = 'toy-3d-cap h-4 mx-3 rounded-b-2xl shadow-[0_18px_32px_-4px_rgba(15,23,42,0.34),inset_0_1px_1px_rgba(255,255,255,0.35)]';
     }
+    syncObs();
 }
 
 function updateUIControls() {
@@ -744,8 +855,11 @@ function updateUIControls() {
     const crankLabel = document.getElementById('crankLabelTag');
     if (crankLabel) crankLabel.textContent = state.hasDroppedCapsule ? '請先取蛋' : '轉動把手';
 
-    renderDesktopPoolTags();
-    renderRecentHistory();
+    if (!isObsView) {
+        renderDesktopPoolTags();
+        renderRecentHistory();
+    }
+    syncObs();
 }
 
 function resetYtModeData() {
@@ -807,6 +921,39 @@ function toggleSound() {
 
 function handleMainAction() { if (state.hasDroppedCapsule) openDroppedCapsule(); else spinGachapon(); }
 
+function animateMachineSpin() {
+    const crankLabel = document.getElementById('crankLabelTag');
+    if (crankLabel) crankLabel.textContent = '轉動中…';
+
+    const crankHandle = document.getElementById('crankHandle');
+    if (crankHandle) { crankHandle.classList.remove('animate-crank-spin'); void crankHandle.offsetWidth; crankHandle.classList.add('animate-crank-spin'); }
+
+    const machine = document.getElementById('gachaMachine');
+    machine.classList.remove('animate-machine-shake'); void machine.offsetWidth; machine.classList.add('animate-machine-shake');
+}
+
+function renderChuteCapsule() {
+    const droppedEl = document.getElementById('droppedCapsule');
+    document.getElementById('chuteEmptyHint').classList.toggle('hidden', state.hasDroppedCapsule);
+    if (state.hasDroppedCapsule) droppedEl.style.background = state.currentCapsuleColor.gradient;
+    droppedEl.classList.toggle('hidden', !state.hasDroppedCapsule);
+}
+
+function animateCapsuleDrop() {
+    const randomEndRot = Math.round((Math.random() - 0.5) * 96);
+    const randomStartRot = randomEndRot + (Math.random() > 0.5 ? 75 : -75);
+    const randomOffsetX = Math.round((Math.random() - 0.5) * 8);
+    const droppedEl = document.getElementById('droppedCapsule');
+    renderChuteCapsule();
+    droppedEl.style.setProperty('--drop-end-rot', `${randomEndRot}deg`);
+    droppedEl.style.setProperty('--drop-start-rot', `${randomStartRot}deg`);
+    droppedEl.style.setProperty('--drop-x', `${randomOffsetX}px`);
+    droppedEl.classList.remove('animate-drop-chute'); void droppedEl.offsetWidth; droppedEl.classList.add('animate-drop-chute');
+
+    const chuteSlot = document.getElementById('chuteSlot');
+    if (chuteSlot) { chuteSlot.classList.remove('animate-chute-impact'); void chuteSlot.offsetWidth; setTimeout(() => chuteSlot.classList.add('animate-chute-impact'), 310); }
+}
+
 function spinGachapon() {
     if (state.isSpinning) return;
     if (state.hasDroppedCapsule) { openDroppedCapsule(); return; }
@@ -821,16 +968,9 @@ function spinGachapon() {
     updateUIControls();
     playTone('crank');
 
-    const crankLabel = document.getElementById('crankLabelTag');
-    const chuteSlot = document.getElementById('chuteSlot');
-    if (crankLabel) crankLabel.textContent = '轉動中...';
-
-    const crankHandle = document.getElementById('crankHandle');
-    if (crankHandle) { crankHandle.classList.remove('animate-crank-spin'); void crankHandle.offsetWidth; crankHandle.classList.add('animate-crank-spin'); }
-
-    const machine = document.getElementById('gachaMachine');
-    machine.classList.remove('animate-machine-shake'); void machine.offsetWidth; machine.classList.add('animate-machine-shake');
+    animateMachineSpin();
     renderChamberCapsules(true);
+    syncObs('spin');
 
     setTimeout(() => {
         syncItemColors();
@@ -856,21 +996,11 @@ function spinGachapon() {
         saveStateToStorage();
         renderChamberCapsules(false);
 
-        const randomEndRot = Math.round((Math.random() - 0.5) * 96);
-        const randomStartRot = randomEndRot + (Math.random() > 0.5 ? 75 : -75);
-        const randomOffsetX = Math.round((Math.random() - 0.5) * 8);
-        const droppedEl = document.getElementById('droppedCapsule');
-        document.getElementById('chuteEmptyHint').classList.add('hidden');
-        droppedEl.style.background = state.currentCapsuleColor.gradient;
-        droppedEl.style.setProperty('--drop-end-rot', `${randomEndRot}deg`);
-        droppedEl.style.setProperty('--drop-start-rot', `${randomStartRot}deg`);
-        droppedEl.style.setProperty('--drop-x', `${randomOffsetX}px`);
-        droppedEl.classList.remove('hidden', 'animate-drop-chute'); void droppedEl.offsetWidth; droppedEl.classList.add('animate-drop-chute');
-
-        if (chuteSlot) { chuteSlot.classList.remove('animate-chute-impact'); void chuteSlot.offsetWidth; setTimeout(() => chuteSlot.classList.add('animate-chute-impact'), 310); }
+        animateCapsuleDrop();
         playTone('drop');
         applyMachineAppearance();
         updateUIControls();
+        syncObs('drop');
         showToast('扭蛋已掉入取物口');
     }, 680);
 }
@@ -1011,8 +1141,7 @@ function closeRevealModal() {
     const modal = document.getElementById('revealModal');
     modal.classList.add('hidden'); modal.classList.remove('flex');
     state.hasDroppedCapsule = false; state.currentDrawnItem = null; state.currentDrawnSuperChat = null;
-    document.getElementById('droppedCapsule').classList.add('hidden');
-    document.getElementById('chuteEmptyHint').classList.remove('hidden');
+    renderChuteCapsule();
     const stage = document.getElementById('capsuleStage');
     if (stage) stage.querySelectorAll('.confetti-piece').forEach((el) => el.remove());
     applyMachineAppearance(); updateUIControls();
@@ -2400,7 +2529,7 @@ function finishTutorial() {
 
 function escapeHtml(text) { const d = document.createElement('div'); d.textContent = text; return d.innerHTML; }
 
-document.addEventListener('keydown', (e) => {
+if (!isObsView) document.addEventListener('keydown', (e) => {
     const introOpen = !document.getElementById('introOverlay')?.classList.contains('hidden');
     if (introOpen) {
         if (e.key === 'Escape' || e.code === 'Space' || e.key === 'Enter') {
@@ -2411,6 +2540,7 @@ document.addEventListener('keydown', (e) => {
     }
 
     const companyOpen = !document.getElementById('companyModal').classList.contains('hidden');
+    const obsOpen = !document.getElementById('obsModal').classList.contains('hidden');
     const tutorialOpen = !document.getElementById('tutorialModal').classList.contains('hidden');
     const screenshotOpen = !document.getElementById('screenshotPreviewModal').classList.contains('hidden');
     const confirmOpen = !document.getElementById('confirmModal').classList.contains('hidden');
@@ -2422,6 +2552,7 @@ document.addEventListener('keydown', (e) => {
     const revealOpen = !document.getElementById('revealModal').classList.contains('hidden');
 
     if (e.key === 'Escape') {
+        if (obsOpen) { closeObsModal(); return; }
         if (companyOpen) { closeCompanyModal(); return; }
         if (tutorialOpen) { if (!isTutorialRequired) finishTutorial(); return; }
         if (screenshotOpen) { closeScreenshotPreviewModal(); return; }
@@ -2434,9 +2565,11 @@ document.addEventListener('keydown', (e) => {
         if (revealOpen) closeRevealModal();
         return;
     }
-    if (companyOpen || tutorialOpen || screenshotOpen || confirmOpen || marqueeOpen || settingsOpen || historyOpen || ytConfigOpen || ytPoolOpen) return;
+    if (obsOpen || companyOpen || tutorialOpen || screenshotOpen || confirmOpen || marqueeOpen || settingsOpen || historyOpen || ytConfigOpen || ytPoolOpen) return;
     if (e.code === 'Space' || e.key === 'Enter') {
-        const tag = document.activeElement?.tagName;
+        const activeEl = document.activeElement;
+        const tag = activeEl?.tagName;
+        if (activeEl?.id === 'obsSettingsBtn') return;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         e.preventDefault();
         if (revealOpen) { if (!state.isCapsuleOpened) crackOpenCapsule(); else closeRevealModal(); }
@@ -2445,12 +2578,16 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Expose functions globally for inline HTML handlers
-Object.assign(window, {
+if (!isObsView) Object.assign(window, {
     dismissIntro,
     unmuteIntroIfNeeded,
     openCompanyModal,
     closeCompanyModal,
     copyCompanyEmail,
+    openObsModal,
+    closeObsModal,
+    copyObsUrl,
+    openObsCaptureWindow,
     toggleSound,
     openTutorialModal,
     goToTutorialStep,
@@ -2526,6 +2663,13 @@ function initApp() {
     renderMarqueeBoard();
     renderChamberCapsules(false);
     updateUIControls();
+    if (isObsView) {
+        initObsView();
+        return;
+    }
+    if (obsChannel) obsChannel.onmessage = ({ data }) => {
+        if (data?.type === 'hello') syncObs();
+    };
     if (!state.soundEnabled) {
         document.querySelectorAll('.sound-toggle-btn').forEach((btn) => {
             btn.querySelector('.sound-on-icon').classList.add('hidden');
