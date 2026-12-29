@@ -601,6 +601,12 @@ function syncItemColors() {
     });
 }
 
+// 抽掉的贊助不會再用到顏色，不清掉會一直累積在存檔和 OBS 同步資料裡
+function pruneItemColors() {
+    const used = new Set([...state.allItems, ...state.availablePool, ...state.ytPool.map((entry) => entry?.id)]);
+    Object.keys(state.itemColors).forEach((key) => { if (!used.has(key)) delete state.itemColors[key]; });
+}
+
 function getCapsuleColorForItem(itemOrId, fallbackIdx = 0) {
     if (itemOrId && typeof state.itemColors[itemOrId] === 'number') {
         return CAPSULE_PALETTE[state.itemColors[itemOrId] % CAPSULE_PALETTE.length];
@@ -729,7 +735,7 @@ function loadSavedState() {
         if (saved) {
             const parsed = JSON.parse(saved);
             if (parsed.appMode === 'normal' || parsed.appMode === 'ytSuperChat') state.appMode = parsed.appMode;
-            if (Array.isArray(parsed.allItems) && parsed.allItems.length > 0) state.allItems = parsed.allItems;
+            if (Array.isArray(parsed.allItems)) state.allItems = parsed.allItems;
             if (Array.isArray(parsed.availablePool)) state.availablePool = parsed.availablePool;
             if (parsed.itemColors && typeof parsed.itemColors === 'object') state.itemColors = parsed.itemColors;
             if (Array.isArray(parsed.history)) state.history = parsed.history;
@@ -754,6 +760,7 @@ function loadSavedState() {
             if (sessionEcpay) state.ytConfig.ecpayUrl = sessionEcpay;
         }
     } catch {}
+    pruneItemColors();
     syncItemColors();
 }
 
@@ -919,13 +926,12 @@ function renderDesktopPoolTags() {
     if (!container) return;
     const isYt = state.appMode === 'ytSuperChat';
     const list = isYt ? state.ytPool : state.availablePool;
-    const firstKey = list.length ? (isYt ? list[0].id : list[0]) : '';
-    const lastKey = list.length ? (isYt ? list[list.length - 1].id : list[list.length - 1]) : '';
-    const sig = `${state.appMode}|${list.length}|${firstKey}|${lastKey}`;
+    const MAX_VISIBLE_TAGS = 60;
+    const visibleKeys = list.slice(0, MAX_VISIBLE_TAGS).map((entry) => (isYt ? entry.id : entry));
+    const sig = JSON.stringify([state.appMode, list.length, visibleKeys]);
     if (sig === _lastPoolTagSignature) return;
     _lastPoolTagSignature = sig;
 
-    const MAX_VISIBLE_TAGS = 60;
     if (isYt) {
         if (state.ytPool.length === 0) {
             container.innerHTML = `<span class="text-xs font-bold text-slate-400">還沒有贊助名單，點「串接設定」連線，或按「管理」手動加上去</span>`;
@@ -1150,6 +1156,7 @@ function updateUIControls() {
 
 function resetYtModeData() {
     if (state.ytLive.isConnected || state.ytLive.countdownTimer) stopYtLivePolling();
+    setNotice('live', false); setNotice('currency', false); rememberLive(null);
     state.ytPool = []; state.ytHistory = []; state.currentDrawnSuperChat = null;
     state.ytLive.isExpired = false; state.ytLive.endTime = null;
     state.ytConfig = {
@@ -1260,7 +1267,15 @@ function spinGachapon() {
 
     setTimeout(() => {
         syncItemColors();
-        const randomIndex = Math.floor(Math.random() * activePool.length);
+        // 轉動期間名單可能被清空或替換，要用當下的名單
+        const poolNow = getActivePool();
+        if (poolNow.length === 0) {
+            state.isSpinning = false;
+            renderChamberCapsules(false);
+            updateUIControls();
+            return;
+        }
+        const randomIndex = Math.floor(Math.random() * poolNow.length);
         if (state.appMode === 'ytSuperChat') {
             const selectedSc = state.ytPool[randomIndex];
             state.currentDrawnSuperChat = selectedSc;
@@ -1365,6 +1380,8 @@ function spawnConfettiBurst() {
     }
 }
 
+const MAX_HISTORY = 1000;
+
 function crackOpenCapsule() {
     if (state.isCapsuleOpened) return;
     state.isCapsuleOpened = true;
@@ -1380,7 +1397,7 @@ function crackOpenCapsule() {
                 message: state.currentDrawnSuperChat.message,
                 time: nowStr
             });
-            if (state.ytHistory.length > 50) state.ytHistory.pop();
+            if (state.ytHistory.length > MAX_HISTORY) state.ytHistory.pop();
         } else {
             if (state.removeAfterDraw) {
                 let poolIdx = state.currentDrawnIndex;
@@ -1388,9 +1405,10 @@ function crackOpenCapsule() {
                 if (poolIdx !== -1) state.availablePool.splice(poolIdx, 1);
             }
             state.history.unshift({ text: state.currentDrawnItem, time: nowStr });
-            if (state.history.length > 50) state.history.pop();
+            if (state.history.length > MAX_HISTORY) state.history.pop();
         }
         state.currentDrawnIndex = -1;
+        pruneItemColors();
         saveStateToStorage();
         renderChamberCapsules(false);
         updateUIControls();
@@ -1548,7 +1566,8 @@ async function callGeminiExtendApi(apiKey, payload, withSearch = true) {
     });
     if (!response.ok) {
         const err = new Error(`HTTP ${response.status}`);
-        err.status = response.status;
+        // Google 對錯誤的金鑰回 400，不是 401
+        err.status = (await response.text()).includes('API_KEY_INVALID') ? 401 : response.status;
         throw err;
     }
     return await response.json();
@@ -1748,7 +1767,7 @@ function captureSuperChatScreenshot() {
         ctx.fillStyle = '#FDE68A'; ctx.font = '900 16px ui-monospace, monospace'; ctx.textAlign = 'right'; ctx.fillText('CAELORA DIGITAL', cardX + cardW - 28, cardY + 33);
     }
     ctx.textAlign = 'center'; const centerX = canvas.width / 2;
-    ctx.fillStyle = '#132A46'; ctx.font = '900 38px "Inter", "Noto Sans TC", sans-serif'; ctx.fillText(sc.author, centerX, cardY + 124);
+    ctx.fillStyle = '#132A46'; ctx.font = '900 38px "Inter", "Noto Sans TC", sans-serif'; ctx.fillText(sc.author, centerX, cardY + 124, cardW - 56);
     const badgeText = `${sc.amount} ・ ${srcLabel}`; ctx.font = '900 20px "Inter", "Noto Sans TC", sans-serif';
     const badgeW = ctx.measureText(badgeText).width + 44, badgeX = centerX - badgeW / 2, badgeY = cardY + 154;
     ctx.fillStyle = '#FDE68A'; drawRoundedRect(ctx, badgeX, badgeY, badgeW, 40, 12); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#132A46'; ctx.stroke();
@@ -1831,6 +1850,7 @@ function renderSettingsList() {
 }
 function addSingleItem(e) {
     e.preventDefault(); const input = document.getElementById('newItemInput'); const val = input.value.trim(); if (!val) return;
+    if (state.isBulkEditing) applyBulkText();
     state.allItems.push(val); state.availablePool.push(val); syncItemColors(); input.value = '';
     if (state.isBulkEditing) document.getElementById('bulkTextarea').value = state.allItems.join('\n');
     renderSettingsList(); renderChamberCapsules(false); updateUIControls(); saveStateToStorage(); showToast(`已新增「${val}」`);
@@ -1848,7 +1868,12 @@ function toggleBulkEdit() {
 }
 function applyBulkText() {
     const lines = document.getElementById('bulkTextarea').value.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
-    state.allItems = lines; state.availablePool = [...lines]; syncItemColors(); renderChamberCapsules(false); updateUIControls();
+    // 已經轉出的項目維持轉出，不會因為批量編輯又回到蛋艙
+    const drawn = [...state.allItems];
+    state.availablePool.forEach((item) => { const i = drawn.indexOf(item); if (i !== -1) drawn.splice(i, 1); });
+    state.allItems = lines;
+    state.availablePool = lines.filter((item) => { const i = drawn.indexOf(item); if (i === -1) return true; drawn.splice(i, 1); return false; });
+    syncItemColors(); renderChamberCapsules(false); updateUIControls();
 }
 function applyPreset(key) {
     const items = PRESETS[key]; if (!items) return;
@@ -2115,7 +2140,7 @@ function handleYtCountdownExpired() {
 }
 function extractYoutubeVideoId(raw) {
     if (!raw) return ''; const t = raw.trim(); if (/^[a-zA-Z0-9_-]{11}$/.test(t)) return t;
-    try { const u = new URL(t); if (u.hostname.includes('youtu.be')) return u.pathname.replace('/', '').slice(0, 11); if (u.searchParams.get('v')) return u.searchParams.get('v').slice(0, 11); const m = u.pathname.match(/\/live\/([a-zA-Z0-9_-]{11})/); if (m) return m[1]; } catch {} return '';
+    try { const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`); if (u.hostname.includes('youtu.be')) return u.pathname.replace('/', '').slice(0, 11); if (u.searchParams.get('v')) return u.searchParams.get('v').slice(0, 11); const m = u.pathname.match(/\/(?:live|video|embed)\/([a-zA-Z0-9_-]{11})/); if (m) return m[1]; } catch {} return '';
 }
 function extractTwitchChannel(raw) {
     if (!raw) return '';
@@ -2455,6 +2480,8 @@ function dropEcpaySocket(ws, donateId) {
 
 async function openEcpaySignalrSocket(donateId, isReconnect = false) {
     const session = await fetchEcpaySignalrSession(donateId);
+    // 等待期間使用者可能已按下中斷連線
+    if (isReconnect && (!state.ytLive.isConnected || state.ytLive.ecpayId !== donateId)) return;
     const targetName = String(session.donateId || donateId).toLowerCase();
 
     return new Promise((resolve, reject) => {
@@ -2484,6 +2511,7 @@ async function openEcpaySignalrSocket(donateId, isReconnect = false) {
         };
 
         ws.onmessage = (event) => {
+            if (state.ytLive.ecpayWs !== ws) { try { ws.close(); } catch {} return; }
             state.ytLive.ecpayLastFrameAt = Date.now();
             const chunks = String(event.data || '').split(SIGNALR_RS).filter(Boolean);
             for (const chunk of chunks) {
@@ -2614,13 +2642,20 @@ function stopYtLivePolling(keepExpiredState = false) {
     if (state.ytLive.countdownTimer) { clearInterval(state.ytLive.countdownTimer); state.ytLive.countdownTimer = null; }
     updateYtModalStatusUI(); updateUIControls();
 }
-async function pollYtLiveChatMessages() {
-    if (!state.ytLive.isConnected || !state.ytLive.liveChatId) return;
+const YT_MAX_POLL_RETRIES = 6;
+let _ytPollSession = 0;
+
+async function pollYtLiveChatMessages(session = ++_ytPollSession, failures = 0) {
+    const isStale = () => session !== _ytPollSession || !state.ytLive.isConnected || state.ytLive.activePlatform !== 'youtube';
+    if (isStale() || !state.ytLive.liveChatId) return;
     try {
         let url = `https://www.googleapis.com/youtube/v3/liveChat/messages?liveChatId=${encodeURIComponent(state.ytLive.liveChatId)}&part=snippet,authorDetails&key=${encodeURIComponent(state.ytConfig.apiKey)}`;
         if (state.ytLive.nextPageToken) url += `&pageToken=${encodeURIComponent(state.ytLive.nextPageToken)}`;
-        const res = await fetch(url); if (!res.ok) throw new Error('輪詢中斷');
-        const data = await res.json(); state.ytLive.nextPageToken = data.nextPageToken || state.ytLive.nextPageToken;
+        const res = await fetch(url);
+        if (!res.ok) throw Object.assign(new Error('輪詢中斷'), { fatal: res.status < 500 && res.status !== 429 });
+        const data = await res.json();
+        if (isStale()) return;
+        state.ytLive.nextPageToken = data.nextPageToken || state.ytLive.nextPageToken;
         const items = Array.isArray(data.items) ? data.items : [];
 
         // 首次連線先將既有歷史訊息標記已讀，避免開台前的舊 SC 一次湧入蛋艙
@@ -2665,8 +2700,16 @@ async function pollYtLiveChatMessages() {
                 showToast(`收到並裝入 ${addedCount} 顆贊助扭蛋！`);
             }
         }
-        state.ytLive.pollTimer = setTimeout(pollYtLiveChatMessages, Math.max(3500, Number(data.pollingIntervalMillis) || 5000));
-    } catch { stopYtLivePolling(); noticeLiveLost('YT 直播聊天室連線中斷，新的贊助不會進來。'); }
+        state.ytLive.pollTimer = setTimeout(() => pollYtLiveChatMessages(session), Math.max(3500, Number(data.pollingIntervalMillis) || 5000));
+    } catch (err) {
+        if (isStale()) return;
+        // 網路或伺服器短暫異常先自動重試，讀取進度會保留，不會漏掉中間的贊助
+        if (!err?.fatal && failures < YT_MAX_POLL_RETRIES) {
+            state.ytLive.pollTimer = setTimeout(() => pollYtLiveChatMessages(session, failures + 1), Math.min(30000, 3500 * 2 ** failures));
+            return;
+        }
+        stopYtLivePolling(); noticeLiveLost('YT 直播聊天室連線中斷，新的贊助不會進來。');
+    }
 }
 function parseSuperChatAmountValue(e) { if (typeof e.amountValue === 'number' && !Number.isNaN(e.amountValue)) return e.amountValue; const m = String(e.amount || '').replace(/,/g, '').match(/[\d.]+/); return m ? parseFloat(m[0]) : 0; }
 function parseSuperChatCurrency(e) { if (e.currency) return e.currency.trim().toUpperCase(); const r = String(e.amount || ''); if (/NT\$|TWD/i.test(r)) return 'TWD'; if (/HK\$|HKD/i.test(r)) return 'HKD'; if (/US\$|USD|\$/i.test(r)) return 'USD'; if (/JP¥|¥|￥|JPY/i.test(r)) return 'JPY'; return state.ytConfig.currency || 'TWD'; }
@@ -2967,6 +3010,7 @@ if (!isObsView) document.addEventListener('keydown', (e) => {
         if (activeEl?.id === 'obsSettingsBtn') return;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         e.preventDefault();
+        if (e.repeat) return;
         if (revealOpen) { if (!state.isCapsuleOpened) crackOpenCapsule(); else closeRevealModal(); }
         else handleMainAction();
     }
