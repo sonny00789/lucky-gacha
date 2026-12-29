@@ -1958,7 +1958,7 @@ function updateYtAmountRuleUI() {
     const fDesc = foreignMode === 'sameOnly' ? `僅接受 ${meta.code} 幣別` : '外幣依參考匯率換算判斷';
     if (minAmount <= 0) { summaryEl.textContent = `規則預覽：不限金額與幣別，每筆贊助留言皆裝入 1 顆扭蛋。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed'; return; }
     if (amountMode === 'perThreshold' && !allowDup) { summaryEl.textContent = `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 可入蛋（${fDesc}）。⚠ 因下方未開啟「允許重複入蛋」，目前單筆仍僅計 1 顆。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#FEF3C7] border border-[#D97706] text-[10px] font-black text-[#92400E] leading-relaxed'; return; }
-    summaryEl.textContent = amountMode === 'perThreshold' ? `規則預覽：每滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆（單筆上限 ${maxBalls} 顆；${fDesc}）。` : `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆扭蛋（${fDesc}）。`;
+    summaryEl.textContent = amountMode === 'perThreshold' ? `規則預覽：每滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆（單筆上限 ${maxBalls} 顆；${fDesc}）。例：單筆 ${formatYtAmount(minAmount * 3, meta.code)} 裝入 ${Math.min(3, maxBalls)} 顆。` : `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆扭蛋，金額再高也是 1 顆（${fDesc}）。要依金額加顆數，請將入蛋計算方式改為「依門檻倍數加碼」。`;
     summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed';
 }
 function setYtMinAmountPreset(amount) { const i = document.getElementById('ytMinAmountInput'); if (i) { i.value = amount; updateYtAmountRuleUI(); saveYtConfigInputs(); } }
@@ -2654,20 +2654,30 @@ async function pollYtLiveChatMessages() {
 }
 function parseSuperChatAmountValue(e) { if (typeof e.amountValue === 'number' && !Number.isNaN(e.amountValue)) return e.amountValue; const m = String(e.amount || '').replace(/,/g, '').match(/[\d.]+/); return m ? parseFloat(m[0]) : 0; }
 function parseSuperChatCurrency(e) { if (e.currency) return e.currency.trim().toUpperCase(); const r = String(e.amount || ''); if (/NT\$|TWD/i.test(r)) return 'TWD'; if (/HK\$|HKD/i.test(r)) return 'HKD'; if (/US\$|USD|\$/i.test(r)) return 'USD'; if (/JP¥|¥|￥|JPY/i.test(r)) return 'JPY'; return state.ytConfig.currency || 'TWD'; }
-function enqueueSuperChatEntry(entry) {
-    if (state.ytLive.isExpired) return { added: false, count: 0, reason: 'expired' };
+// 手動輸入的「$450」視為基準幣別，有寫明幣別才換算；全形數字轉半形
+function parseManualYtAmount(text) {
+    const amount = text.normalize('NFKC');
+    const hasExplicitCurrency = /NT\$|TWD|HK\$|HKD|US\$|USD|¥|JPY/i.test(amount);
+    return {
+        currency: hasExplicitCurrency ? parseSuperChatCurrency({ amount }) : (state.ytConfig.currency || 'TWD'),
+        amountValue: parseSuperChatAmountValue({ amount }) || 0
+    };
+}
+// manual：主持人手動新增，不受截止時間、最低門檻與幣別限制（至少 1 顆），但倍數加碼規則相同
+function enqueueSuperChatEntry(entry, { manual = false } = {}) {
+    if (!manual && state.ytLive.isExpired) return { added: false, count: 0, reason: 'expired' };
     const baseCurrency = YT_CURRENCY_META[state.ytConfig.currency] ? state.ytConfig.currency : 'TWD';
     const minAmount = sanitizeYtAmountInput(state.ytConfig.minAmount, baseCurrency);
     const entryCurrency = parseSuperChatCurrency(entry), rawVal = parseSuperChatAmountValue(entry);
     let eff = rawVal;
     if (minAmount > 0) {
         if (entryCurrency !== baseCurrency) {
-            if (state.ytConfig.foreignCurrencyMode === 'sameOnly') return { added: false, count: 0, reason: 'currency', baseCurrency };
             const fromM = YT_CURRENCY_META[entryCurrency], baseM = getYtCurrencyMeta(baseCurrency);
-            if (!fromM) return { added: false, count: 0, reason: 'currency', baseCurrency };
-            eff = (rawVal * fromM.rateToTwd) / baseM.rateToTwd;
+            const rejected = state.ytConfig.foreignCurrencyMode === 'sameOnly' || !fromM;
+            if (rejected && !manual) return { added: false, count: 0, reason: 'currency', baseCurrency };
+            eff = rejected ? 0 : (rawVal * fromM.rateToTwd) / baseM.rateToTwd;
         }
-        if (eff + 1e-6 < minAmount) return { added: false, count: 0, reason: 'belowMin', baseCurrency };
+        if (!manual && eff + 1e-6 < minAmount) return { added: false, count: 0, reason: 'belowMin', baseCurrency };
     }
     const allowDup = state.ytConfig.allowDuplicateUser === true;
     if (!allowDup && state.ytPool.some((i) => i.author === entry.author)) return { added: false, count: 0, reason: 'duplicate' };
@@ -2702,10 +2712,17 @@ function simulateSuperChat() {
 function addManualYtEntry(e) {
     e.preventDefault(); const aEl = document.getElementById('ytManualAuthorInput'), amtEl = document.getElementById('ytManualAmountInput'), mEl = document.getElementById('ytManualMessageInput');
     const author = aEl.value.trim(); if (!author) { showToast('請輸入觀眾名稱'); aEl.focus(); return; }
-    if (!state.ytConfig.allowDuplicateUser && state.ytPool.some((i) => i.author === author)) { showToast(`「${author}」已在名單中`); return; }
-    state.ytPool.push({ id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, author, amount: amtEl.value.trim() || '手動新增', message: mEl.value.trim(), time: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) });
-    syncItemColors(); aEl.value = ''; amtEl.value = ''; mEl.value = ''; aEl.focus();
-    saveStateToStorage(); renderChamberCapsules(true); updateUIControls(); renderYtQueuePreview(); showToast(`已手動新增「${author}」`);
+    const amountText = amtEl.value.trim();
+    const r = enqueueSuperChatEntry({
+        id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        author,
+        amount: amountText || '手動新增',
+        ...parseManualYtAmount(amountText),
+        message: mEl.value.trim()
+    }, { manual: true });
+    if (!r.added) { showToast(`「${author}」已在名單中`); return; }
+    aEl.value = ''; amtEl.value = ''; mEl.value = ''; aEl.focus();
+    saveStateToStorage(); renderChamberCapsules(true); updateUIControls(); renderYtQueuePreview(); showToast(r.count > 1 ? `已手動新增「${author}」，依倍數共 ${r.count} 顆！` : `已手動新增「${author}」`);
 }
 function removeYtPoolItem(idx) { state.ytPool.splice(idx, 1); saveStateToStorage(); renderChamberCapsules(false); updateUIControls(); renderYtQueuePreview(); }
 function clearYtPool() {
