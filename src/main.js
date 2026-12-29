@@ -260,7 +260,7 @@ function updateObsStatusUI() {
 
 // --- 常駐提醒：需要直播主處理的狀況，處理好或按 × 才會消失 ---
 const notices = new Map();
-const NOTICE_ORDER = ['live', 'obs', 'tabs'];
+const NOTICE_ORDER = ['live', 'currency', 'obs', 'tabs'];
 
 function setNotice(key, notice) {
     if (notice) notices.set(key, notice);
@@ -1915,6 +1915,15 @@ const YT_CURRENCY_META = {
     JPY: { code: 'JPY', symbol: '¥', rateToTwd: 0.21, decimals: 0, presets: [0, 200, 500, 1000, 2000, 5000] },
     HKD: { code: 'HKD', symbol: 'HK$', rateToTwd: 4.1, decimals: 0, presets: [0, 10, 25, 50, 100, 250] }
 };
+// 只用來換算的其他幣別（1 單位約等於多少 TWD，2026-12-29 參考匯率），不能選為基準幣別
+const EXTRA_RATES_TO_TWD = {
+    EUR: 35.3, GBP: 42.2, CNY: 4.96, KRW: 0.0248, SGD: 25.4, MYR: 7.94, THB: 0.971, PHP: 0.514,
+    IDR: 0.00179, VND: 0.00127, INR: 0.353, AUD: 21.5, NZD: 17.8, CAD: 23, CHF: 38.2, MOP: 4.1,
+    SEK: 3.14, NOK: 3.33, DKK: 4.72, PLN: 7.95, CZK: 1.44, HUF: 0.0965, RUB: 0.402, TRY: 0.64,
+    BRL: 5.82, MXN: 1.67, CLP: 0.0325, ARS: 0.0203, COP: 0.00968, PEN: 9.47,
+    ILS: 9.96, AED: 9.01, SAR: 8.82, ZAR: 1.85
+};
+function getRateToTwd(code) { return YT_CURRENCY_META[code]?.rateToTwd ?? EXTRA_RATES_TO_TWD[code]; }
 function getYtCurrencyMeta(code) { return YT_CURRENCY_META[code] || YT_CURRENCY_META.TWD; }
 function sanitizeYtAmountInput(rawVal, code) { const m = getYtCurrencyMeta(code); const n = Math.max(0, Number(rawVal) || 0); return m.decimals > 0 ? Math.round(n * 100) / 100 : Math.floor(n); }
 function formatYtAmount(amount, code) { const m = getYtCurrencyMeta(code); const n = Number(amount) || 0; return `${m.symbol} ${m.decimals > 0 ? n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: m.decimals }) : Math.round(n).toLocaleString('en-US')}`; }
@@ -1956,7 +1965,7 @@ function updateYtAmountRuleUI() {
     if (maxInput) maxInput.disabled = !enableMax;
     renderYtAmountPresets();
     const fDesc = foreignMode === 'sameOnly' ? `僅接受 ${meta.code} 幣別` : '外幣依參考匯率換算判斷';
-    if (minAmount <= 0) { summaryEl.textContent = `規則預覽：不限金額與幣別，每筆贊助留言皆裝入 1 顆扭蛋。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed'; return; }
+    if (minAmount <= 0) { summaryEl.textContent = `規則預覽：不限金額${foreignMode === 'sameOnly' ? `，僅接受 ${meta.code} 幣別` : '與幣別'}，每筆贊助留言皆裝入 1 顆扭蛋。${amountMode === 'perThreshold' ? '⚠ 倍數加碼需要先設定最低單筆門檻才會生效。' : ''}`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed'; return; }
     if (amountMode === 'perThreshold' && !allowDup) { summaryEl.textContent = `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 可入蛋（${fDesc}）。⚠ 因下方未開啟「允許重複入蛋」，目前單筆仍僅計 1 顆。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#FEF3C7] border border-[#D97706] text-[10px] font-black text-[#92400E] leading-relaxed'; return; }
     summaryEl.textContent = amountMode === 'perThreshold' ? `規則預覽：每滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆（單筆上限 ${maxBalls} 顆；${fDesc}）。例：單筆 ${formatYtAmount(minAmount * 3, meta.code)} 裝入 ${Math.min(3, maxBalls)} 顆。` : `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆扭蛋，金額再高也是 1 顆（${fDesc}）。要依金額加顆數，請將入蛋計算方式改為「依門檻倍數加碼」。`;
     summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed';
@@ -2053,7 +2062,10 @@ function saveYtConfigInputs() {
     state.ytConfig.maxBallsPerSc = Math.max(1, Math.min(50, Math.floor(Number(document.getElementById('ytMaxBallsInput').value) || 10)));
     state.ytConfig.foreignCurrencyMode = document.getElementById('ytForeignCurrencyModeSelect').value === 'sameOnly' ? 'sameOnly' : 'convert';
     const dur = Math.max(0, Math.floor(Number(document.getElementById('ytDurationMinutesInput').value) || 0));
+    const durationChanged = dur !== (Number(state.ytConfig.durationMinutes) || 0);
     state.ytConfig.durationMinutes = dur;
+    // 連線中改時間：從現在重新倒數，改成 0 則取消限時
+    if (durationChanged && state.ytLive.isConnected) restartYtCountdown();
     if (dur === 0 && !state.ytLive.isConnected) { state.ytLive.isExpired = false; state.ytLive.endTime = null; }
     state.ytConfig.allowDuplicateUser = document.getElementById('ytAllowDuplicateCheckbox').checked === true;
     saveStateToStorage(); updateYtCountdownDisplay();
@@ -2062,6 +2074,9 @@ function setYtDurationPreset(minutes) { const i = document.getElementById('ytDur
 function startYtCountdown() {
     rememberLive(state.ytLive.activePlatform);
     setNotice('live', false);
+    restartYtCountdown();
+}
+function restartYtCountdown() {
     if (state.ytLive.countdownTimer) { clearInterval(state.ytLive.countdownTimer); state.ytLive.countdownTimer = null; }
     state.ytLive.isExpired = false;
     const mins = Math.max(0, Math.floor(Number(state.ytConfig.durationMinutes) || 0));
@@ -2288,6 +2303,7 @@ function connectTwitchLive(channel) {
                     amountValue: approxTwd,
                     message: cleanMsg,
                     sourceLabel: 'Twitch 小奇點',
+                    isBits: true,
                     isSticker: false
                 });
                 if (r.added) addedCount += r.count;
@@ -2657,28 +2673,34 @@ function parseSuperChatCurrency(e) { if (e.currency) return e.currency.trim().to
 // 手動輸入的「$450」視為基準幣別，有寫明幣別才換算；全形數字轉半形
 function parseManualYtAmount(text) {
     const amount = text.normalize('NFKC');
-    const hasExplicitCurrency = /NT\$|TWD|HK\$|HKD|US\$|USD|¥|JPY/i.test(amount);
+    const code = (amount.toUpperCase().match(/[A-Z]{3}/g) || []).find((c) => getRateToTwd(c));
+    const hasExplicitCurrency = /NT\$|HK\$|US\$|¥/i.test(amount);
     return {
-        currency: hasExplicitCurrency ? parseSuperChatCurrency({ amount }) : (state.ytConfig.currency || 'TWD'),
+        currency: code || (hasExplicitCurrency ? parseSuperChatCurrency({ amount }) : (state.ytConfig.currency || 'TWD')),
         amountValue: parseSuperChatAmountValue({ amount }) || 0
     };
 }
 // manual：主持人手動新增，不受截止時間、最低門檻與幣別限制（至少 1 顆），但倍數加碼規則相同
 function enqueueSuperChatEntry(entry, { manual = false } = {}) {
-    if (!manual && state.ytLive.isExpired) return { added: false, count: 0, reason: 'expired' };
+    // 分頁在背景時倒數計時會延遲，所以直接比對截止時間
+    const isPastDeadline = state.ytLive.isExpired || (state.ytLive.endTime && Date.now() >= state.ytLive.endTime);
+    if (!manual && isPastDeadline) return { added: false, count: 0, reason: 'expired' };
     const baseCurrency = YT_CURRENCY_META[state.ytConfig.currency] ? state.ytConfig.currency : 'TWD';
     const minAmount = sanitizeYtAmountInput(state.ytConfig.minAmount, baseCurrency);
     const entryCurrency = parseSuperChatCurrency(entry), rawVal = parseSuperChatAmountValue(entry);
     let eff = rawVal;
-    if (minAmount > 0) {
-        if (entryCurrency !== baseCurrency) {
-            const fromM = YT_CURRENCY_META[entryCurrency], baseM = getYtCurrencyMeta(baseCurrency);
-            const rejected = state.ytConfig.foreignCurrencyMode === 'sameOnly' || !fromM;
-            if (rejected && !manual) return { added: false, count: 0, reason: 'currency', baseCurrency };
-            eff = rejected ? 0 : (rawVal * fromM.rateToTwd) / baseM.rateToTwd;
+    if (entryCurrency !== baseCurrency) {
+        // 小奇點沒有幣別，不受「僅接受相同幣別」限制
+        const blocked = state.ytConfig.foreignCurrencyMode === 'sameOnly' && !entry.isBits;
+        if (blocked && !manual) return { added: false, count: 0, reason: 'currency', baseCurrency };
+        const rate = getRateToTwd(entryCurrency);
+        if (!rate && minAmount > 0 && !manual) {
+            setNotice('currency', { text: `${entry.author} 的 ${entry.amount}（${entryCurrency}）無法換算匯率，沒有裝入蛋艙，請手動新增。` });
+            return { added: false, count: 0, reason: 'currency', baseCurrency };
         }
-        if (!manual && eff + 1e-6 < minAmount) return { added: false, count: 0, reason: 'belowMin', baseCurrency };
+        eff = blocked || !rate ? 0 : (rawVal * rate) / getRateToTwd(baseCurrency);
     }
+    if (!manual && minAmount > 0 && eff + 1e-6 < minAmount) return { added: false, count: 0, reason: 'belowMin', baseCurrency };
     const allowDup = state.ytConfig.allowDuplicateUser === true;
     if (!allowDup && state.ytPool.some((i) => i.author === entry.author)) return { added: false, count: 0, reason: 'duplicate' };
     let ballCount = 1;

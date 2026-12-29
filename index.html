@@ -1148,7 +1148,7 @@
                                             <option value="sameOnly">僅接受與基準幣別相同的 SC</option>
                                         </select>
                                         <p class="mt-1 text-[10px] font-bold text-slate-500 leading-snug">
-                                            參考匯率：1 USD ≈ 32 TWD、1 HKD ≈ 4.1 TWD、1 JPY ≈ 0.21 TWD。
+                                            參考匯率：1 USD ≈ 32 TWD、1 HKD ≈ 4.1 TWD、1 JPY ≈ 0.21 TWD，其他常見幣別也會換算。
                                         </p>
                                     </div>
                                 </div>
@@ -1168,14 +1168,14 @@
                         </summary>
                         <div class="px-3 pb-3 pt-1.5 border-t border-[#132A46]/15 space-y-2">
                             <label for="ytDurationMinutesInput" class="block text-[11px] font-black text-[#132A46]">限時串接（分鐘，0 為不限時）</label>
-                            <input id="ytDurationMinutesInput" type="number" min="0" step="1" value="0" placeholder="0" class="w-full px-3 py-1.5 rounded-lg bg-white border-[1.5px] border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                            <input id="ytDurationMinutesInput" type="number" min="0" step="1" value="0" placeholder="0" onchange="saveYtConfigInputs()" class="w-full px-3 py-1.5 rounded-lg bg-white border-[1.5px] border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <button type="button" onclick="setYtDurationPreset(0)" class="px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">不限時</button>
                                 <button type="button" onclick="setYtDurationPreset(30)" class="px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">30 分</button>
                                 <button type="button" onclick="setYtDurationPreset(60)" class="px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">1 小時</button>
                                 <button type="button" onclick="setYtDurationPreset(120)" class="px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46] text-[10px] font-black text-[#132A46] transition-colors cursor-pointer">2 小時</button>
                             </div>
-                            <p class="text-[10px] font-bold text-slate-500">連線後僅接收新送出的 SC／超級貼圖，時間到會停止接收，但已進入蛋艙的扭蛋仍可繼續轉出。</p>
+                            <p class="text-[10px] font-bold text-slate-500">連線後僅接收新送出的 SC／超級貼圖，時間到會停止接收；連線中更改時間會從現在重新倒數。已進入蛋艙的扭蛋仍可繼續轉出。</p>
                         </div>
                     </details>
 
