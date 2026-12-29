@@ -260,7 +260,7 @@ function updateObsStatusUI() {
 
 // --- 常駐提醒：需要直播主處理的狀況，處理好或按 × 才會消失 ---
 const notices = new Map();
-const NOTICE_ORDER = ['live', 'obs', 'tabs'];
+const NOTICE_ORDER = ['live', 'currency', 'obs', 'tabs'];
 
 function setNotice(key, notice) {
     if (notice) notices.set(key, notice);
@@ -601,6 +601,12 @@ function syncItemColors() {
     });
 }
 
+// 抽掉的贊助不會再用到顏色，不清掉會一直累積在存檔和 OBS 同步資料裡
+function pruneItemColors() {
+    const used = new Set([...state.allItems, ...state.availablePool, ...state.ytPool.map((entry) => entry?.id)]);
+    Object.keys(state.itemColors).forEach((key) => { if (!used.has(key)) delete state.itemColors[key]; });
+}
+
 function getCapsuleColorForItem(itemOrId, fallbackIdx = 0) {
     if (itemOrId && typeof state.itemColors[itemOrId] === 'number') {
         return CAPSULE_PALETTE[state.itemColors[itemOrId] % CAPSULE_PALETTE.length];
@@ -729,7 +735,7 @@ function loadSavedState() {
         if (saved) {
             const parsed = JSON.parse(saved);
             if (parsed.appMode === 'normal' || parsed.appMode === 'ytSuperChat') state.appMode = parsed.appMode;
-            if (Array.isArray(parsed.allItems) && parsed.allItems.length > 0) state.allItems = parsed.allItems;
+            if (Array.isArray(parsed.allItems)) state.allItems = parsed.allItems;
             if (Array.isArray(parsed.availablePool)) state.availablePool = parsed.availablePool;
             if (parsed.itemColors && typeof parsed.itemColors === 'object') state.itemColors = parsed.itemColors;
             if (Array.isArray(parsed.history)) state.history = parsed.history;
@@ -754,6 +760,7 @@ function loadSavedState() {
             if (sessionEcpay) state.ytConfig.ecpayUrl = sessionEcpay;
         }
     } catch {}
+    pruneItemColors();
     syncItemColors();
 }
 
@@ -919,13 +926,12 @@ function renderDesktopPoolTags() {
     if (!container) return;
     const isYt = state.appMode === 'ytSuperChat';
     const list = isYt ? state.ytPool : state.availablePool;
-    const firstKey = list.length ? (isYt ? list[0].id : list[0]) : '';
-    const lastKey = list.length ? (isYt ? list[list.length - 1].id : list[list.length - 1]) : '';
-    const sig = `${state.appMode}|${list.length}|${firstKey}|${lastKey}`;
+    const MAX_VISIBLE_TAGS = 60;
+    const visibleKeys = list.slice(0, MAX_VISIBLE_TAGS).map((entry) => (isYt ? entry.id : entry));
+    const sig = JSON.stringify([state.appMode, list.length, visibleKeys]);
     if (sig === _lastPoolTagSignature) return;
     _lastPoolTagSignature = sig;
 
-    const MAX_VISIBLE_TAGS = 60;
     if (isYt) {
         if (state.ytPool.length === 0) {
             container.innerHTML = `<span class="text-xs font-bold text-slate-400">還沒有贊助名單，點「串接設定」連線，或按「管理」手動加上去</span>`;
@@ -1150,6 +1156,7 @@ function updateUIControls() {
 
 function resetYtModeData() {
     if (state.ytLive.isConnected || state.ytLive.countdownTimer) stopYtLivePolling();
+    setNotice('live', false); setNotice('currency', false); rememberLive(null);
     state.ytPool = []; state.ytHistory = []; state.currentDrawnSuperChat = null;
     state.ytLive.isExpired = false; state.ytLive.endTime = null;
     state.ytConfig = {
@@ -1260,7 +1267,15 @@ function spinGachapon() {
 
     setTimeout(() => {
         syncItemColors();
-        const randomIndex = Math.floor(Math.random() * activePool.length);
+        // 轉動期間名單可能被清空或替換，要用當下的名單
+        const poolNow = getActivePool();
+        if (poolNow.length === 0) {
+            state.isSpinning = false;
+            renderChamberCapsules(false);
+            updateUIControls();
+            return;
+        }
+        const randomIndex = Math.floor(Math.random() * poolNow.length);
         if (state.appMode === 'ytSuperChat') {
             const selectedSc = state.ytPool[randomIndex];
             state.currentDrawnSuperChat = selectedSc;
@@ -1365,6 +1380,8 @@ function spawnConfettiBurst() {
     }
 }
 
+const MAX_HISTORY = 1000;
+
 function crackOpenCapsule() {
     if (state.isCapsuleOpened) return;
     state.isCapsuleOpened = true;
@@ -1380,7 +1397,7 @@ function crackOpenCapsule() {
                 message: state.currentDrawnSuperChat.message,
                 time: nowStr
             });
-            if (state.ytHistory.length > 50) state.ytHistory.pop();
+            if (state.ytHistory.length > MAX_HISTORY) state.ytHistory.pop();
         } else {
             if (state.removeAfterDraw) {
                 let poolIdx = state.currentDrawnIndex;
@@ -1388,9 +1405,10 @@ function crackOpenCapsule() {
                 if (poolIdx !== -1) state.availablePool.splice(poolIdx, 1);
             }
             state.history.unshift({ text: state.currentDrawnItem, time: nowStr });
-            if (state.history.length > 50) state.history.pop();
+            if (state.history.length > MAX_HISTORY) state.history.pop();
         }
         state.currentDrawnIndex = -1;
+        pruneItemColors();
         saveStateToStorage();
         renderChamberCapsules(false);
         updateUIControls();
@@ -1548,7 +1566,8 @@ async function callGeminiExtendApi(apiKey, payload, withSearch = true) {
     });
     if (!response.ok) {
         const err = new Error(`HTTP ${response.status}`);
-        err.status = response.status;
+        // Google 對錯誤的金鑰回 400，不是 401
+        err.status = (await response.text()).includes('API_KEY_INVALID') ? 401 : response.status;
         throw err;
     }
     return await response.json();
@@ -1748,7 +1767,7 @@ function captureSuperChatScreenshot() {
         ctx.fillStyle = '#FDE68A'; ctx.font = '900 16px ui-monospace, monospace'; ctx.textAlign = 'right'; ctx.fillText('CAELORA DIGITAL', cardX + cardW - 28, cardY + 33);
     }
     ctx.textAlign = 'center'; const centerX = canvas.width / 2;
-    ctx.fillStyle = '#132A46'; ctx.font = '900 38px "Inter", "Noto Sans TC", sans-serif'; ctx.fillText(sc.author, centerX, cardY + 124);
+    ctx.fillStyle = '#132A46'; ctx.font = '900 38px "Inter", "Noto Sans TC", sans-serif'; ctx.fillText(sc.author, centerX, cardY + 124, cardW - 56);
     const badgeText = `${sc.amount} ・ ${srcLabel}`; ctx.font = '900 20px "Inter", "Noto Sans TC", sans-serif';
     const badgeW = ctx.measureText(badgeText).width + 44, badgeX = centerX - badgeW / 2, badgeY = cardY + 154;
     ctx.fillStyle = '#FDE68A'; drawRoundedRect(ctx, badgeX, badgeY, badgeW, 40, 12); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#132A46'; ctx.stroke();
@@ -1831,6 +1850,7 @@ function renderSettingsList() {
 }
 function addSingleItem(e) {
     e.preventDefault(); const input = document.getElementById('newItemInput'); const val = input.value.trim(); if (!val) return;
+    if (state.isBulkEditing) applyBulkText();
     state.allItems.push(val); state.availablePool.push(val); syncItemColors(); input.value = '';
     if (state.isBulkEditing) document.getElementById('bulkTextarea').value = state.allItems.join('\n');
     renderSettingsList(); renderChamberCapsules(false); updateUIControls(); saveStateToStorage(); showToast(`已新增「${val}」`);
@@ -1848,7 +1868,12 @@ function toggleBulkEdit() {
 }
 function applyBulkText() {
     const lines = document.getElementById('bulkTextarea').value.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
-    state.allItems = lines; state.availablePool = [...lines]; syncItemColors(); renderChamberCapsules(false); updateUIControls();
+    // 已經轉出的項目維持轉出，不會因為批量編輯又回到蛋艙
+    const drawn = [...state.allItems];
+    state.availablePool.forEach((item) => { const i = drawn.indexOf(item); if (i !== -1) drawn.splice(i, 1); });
+    state.allItems = lines;
+    state.availablePool = lines.filter((item) => { const i = drawn.indexOf(item); if (i === -1) return true; drawn.splice(i, 1); return false; });
+    syncItemColors(); renderChamberCapsules(false); updateUIControls();
 }
 function applyPreset(key) {
     const items = PRESETS[key]; if (!items) return;
@@ -1915,6 +1940,15 @@ const YT_CURRENCY_META = {
     JPY: { code: 'JPY', symbol: '¥', rateToTwd: 0.21, decimals: 0, presets: [0, 200, 500, 1000, 2000, 5000] },
     HKD: { code: 'HKD', symbol: 'HK$', rateToTwd: 4.1, decimals: 0, presets: [0, 10, 25, 50, 100, 250] }
 };
+// 只用來換算的其他幣別（1 單位約等於多少 TWD，2026-12-29 參考匯率），不能選為基準幣別
+const EXTRA_RATES_TO_TWD = {
+    EUR: 35.3, GBP: 42.2, CNY: 4.96, KRW: 0.0248, SGD: 25.4, MYR: 7.94, THB: 0.971, PHP: 0.514,
+    IDR: 0.00179, VND: 0.00127, INR: 0.353, AUD: 21.5, NZD: 17.8, CAD: 23, CHF: 38.2, MOP: 4.1,
+    SEK: 3.14, NOK: 3.33, DKK: 4.72, PLN: 7.95, CZK: 1.44, HUF: 0.0965, RUB: 0.402, TRY: 0.64,
+    BRL: 5.82, MXN: 1.67, CLP: 0.0325, ARS: 0.0203, COP: 0.00968, PEN: 9.47,
+    ILS: 9.96, AED: 9.01, SAR: 8.82, ZAR: 1.85
+};
+function getRateToTwd(code) { return YT_CURRENCY_META[code]?.rateToTwd ?? EXTRA_RATES_TO_TWD[code]; }
 function getYtCurrencyMeta(code) { return YT_CURRENCY_META[code] || YT_CURRENCY_META.TWD; }
 function sanitizeYtAmountInput(rawVal, code) { const m = getYtCurrencyMeta(code); const n = Math.max(0, Number(rawVal) || 0); return m.decimals > 0 ? Math.round(n * 100) / 100 : Math.floor(n); }
 function formatYtAmount(amount, code) { const m = getYtCurrencyMeta(code); const n = Number(amount) || 0; return `${m.symbol} ${m.decimals > 0 ? n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: m.decimals }) : Math.round(n).toLocaleString('en-US')}`; }
@@ -1956,9 +1990,9 @@ function updateYtAmountRuleUI() {
     if (maxInput) maxInput.disabled = !enableMax;
     renderYtAmountPresets();
     const fDesc = foreignMode === 'sameOnly' ? `僅接受 ${meta.code} 幣別` : '外幣依參考匯率換算判斷';
-    if (minAmount <= 0) { summaryEl.textContent = `規則預覽：不限金額與幣別，每筆贊助留言皆裝入 1 顆扭蛋。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed'; return; }
+    if (minAmount <= 0) { summaryEl.textContent = `規則預覽：不限金額${foreignMode === 'sameOnly' ? `，僅接受 ${meta.code} 幣別` : '與幣別'}，每筆贊助留言皆裝入 1 顆扭蛋。${amountMode === 'perThreshold' ? '⚠ 倍數加碼需要先設定最低單筆門檻才會生效。' : ''}`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed'; return; }
     if (amountMode === 'perThreshold' && !allowDup) { summaryEl.textContent = `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 可入蛋（${fDesc}）。⚠ 因下方未開啟「允許重複入蛋」，目前單筆仍僅計 1 顆。`; summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#FEF3C7] border border-[#D97706] text-[10px] font-black text-[#92400E] leading-relaxed'; return; }
-    summaryEl.textContent = amountMode === 'perThreshold' ? `規則預覽：每滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆（單筆上限 ${maxBalls} 顆；${fDesc}）。` : `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆扭蛋（${fDesc}）。`;
+    summaryEl.textContent = amountMode === 'perThreshold' ? `規則預覽：每滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆（單筆上限 ${maxBalls} 顆；${fDesc}）。例：單筆 ${formatYtAmount(minAmount * 3, meta.code)} 裝入 ${Math.min(3, maxBalls)} 顆。` : `規則預覽：單筆滿 ${formatYtAmount(minAmount, meta.code)} 裝入 1 顆扭蛋，金額再高也是 1 顆（${fDesc}）。要依金額加顆數，請將入蛋計算方式改為「依門檻倍數加碼」。`;
     summaryEl.className = 'px-2.5 py-2 rounded-lg bg-[#E0F2FE]/70 border border-[#132A46]/35 text-[10px] font-black text-[#132A46] leading-relaxed';
 }
 function setYtMinAmountPreset(amount) { const i = document.getElementById('ytMinAmountInput'); if (i) { i.value = amount; updateYtAmountRuleUI(); saveYtConfigInputs(); } }
@@ -2053,7 +2087,10 @@ function saveYtConfigInputs() {
     state.ytConfig.maxBallsPerSc = Math.max(1, Math.min(50, Math.floor(Number(document.getElementById('ytMaxBallsInput').value) || 10)));
     state.ytConfig.foreignCurrencyMode = document.getElementById('ytForeignCurrencyModeSelect').value === 'sameOnly' ? 'sameOnly' : 'convert';
     const dur = Math.max(0, Math.floor(Number(document.getElementById('ytDurationMinutesInput').value) || 0));
+    const durationChanged = dur !== (Number(state.ytConfig.durationMinutes) || 0);
     state.ytConfig.durationMinutes = dur;
+    // 連線中改時間：從現在重新倒數，改成 0 則取消限時
+    if (durationChanged && state.ytLive.isConnected) restartYtCountdown();
     if (dur === 0 && !state.ytLive.isConnected) { state.ytLive.isExpired = false; state.ytLive.endTime = null; }
     state.ytConfig.allowDuplicateUser = document.getElementById('ytAllowDuplicateCheckbox').checked === true;
     saveStateToStorage(); updateYtCountdownDisplay();
@@ -2062,6 +2099,9 @@ function setYtDurationPreset(minutes) { const i = document.getElementById('ytDur
 function startYtCountdown() {
     rememberLive(state.ytLive.activePlatform);
     setNotice('live', false);
+    restartYtCountdown();
+}
+function restartYtCountdown() {
     if (state.ytLive.countdownTimer) { clearInterval(state.ytLive.countdownTimer); state.ytLive.countdownTimer = null; }
     state.ytLive.isExpired = false;
     const mins = Math.max(0, Math.floor(Number(state.ytConfig.durationMinutes) || 0));
@@ -2100,7 +2140,7 @@ function handleYtCountdownExpired() {
 }
 function extractYoutubeVideoId(raw) {
     if (!raw) return ''; const t = raw.trim(); if (/^[a-zA-Z0-9_-]{11}$/.test(t)) return t;
-    try { const u = new URL(t); if (u.hostname.includes('youtu.be')) return u.pathname.replace('/', '').slice(0, 11); if (u.searchParams.get('v')) return u.searchParams.get('v').slice(0, 11); const m = u.pathname.match(/\/live\/([a-zA-Z0-9_-]{11})/); if (m) return m[1]; } catch {} return '';
+    try { const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`); if (u.hostname.includes('youtu.be')) return u.pathname.replace('/', '').slice(0, 11); if (u.searchParams.get('v')) return u.searchParams.get('v').slice(0, 11); const m = u.pathname.match(/\/(?:live|video|embed)\/([a-zA-Z0-9_-]{11})/); if (m) return m[1]; } catch {} return '';
 }
 function extractTwitchChannel(raw) {
     if (!raw) return '';
@@ -2288,6 +2328,7 @@ function connectTwitchLive(channel) {
                     amountValue: approxTwd,
                     message: cleanMsg,
                     sourceLabel: 'Twitch 小奇點',
+                    isBits: true,
                     isSticker: false
                 });
                 if (r.added) addedCount += r.count;
@@ -2439,6 +2480,8 @@ function dropEcpaySocket(ws, donateId) {
 
 async function openEcpaySignalrSocket(donateId, isReconnect = false) {
     const session = await fetchEcpaySignalrSession(donateId);
+    // 等待期間使用者可能已按下中斷連線
+    if (isReconnect && (!state.ytLive.isConnected || state.ytLive.ecpayId !== donateId)) return;
     const targetName = String(session.donateId || donateId).toLowerCase();
 
     return new Promise((resolve, reject) => {
@@ -2468,6 +2511,7 @@ async function openEcpaySignalrSocket(donateId, isReconnect = false) {
         };
 
         ws.onmessage = (event) => {
+            if (state.ytLive.ecpayWs !== ws) { try { ws.close(); } catch {} return; }
             state.ytLive.ecpayLastFrameAt = Date.now();
             const chunks = String(event.data || '').split(SIGNALR_RS).filter(Boolean);
             for (const chunk of chunks) {
@@ -2598,13 +2642,20 @@ function stopYtLivePolling(keepExpiredState = false) {
     if (state.ytLive.countdownTimer) { clearInterval(state.ytLive.countdownTimer); state.ytLive.countdownTimer = null; }
     updateYtModalStatusUI(); updateUIControls();
 }
-async function pollYtLiveChatMessages() {
-    if (!state.ytLive.isConnected || !state.ytLive.liveChatId) return;
+const YT_MAX_POLL_RETRIES = 6;
+let _ytPollSession = 0;
+
+async function pollYtLiveChatMessages(session = ++_ytPollSession, failures = 0) {
+    const isStale = () => session !== _ytPollSession || !state.ytLive.isConnected || state.ytLive.activePlatform !== 'youtube';
+    if (isStale() || !state.ytLive.liveChatId) return;
     try {
         let url = `https://www.googleapis.com/youtube/v3/liveChat/messages?liveChatId=${encodeURIComponent(state.ytLive.liveChatId)}&part=snippet,authorDetails&key=${encodeURIComponent(state.ytConfig.apiKey)}`;
         if (state.ytLive.nextPageToken) url += `&pageToken=${encodeURIComponent(state.ytLive.nextPageToken)}`;
-        const res = await fetch(url); if (!res.ok) throw new Error('輪詢中斷');
-        const data = await res.json(); state.ytLive.nextPageToken = data.nextPageToken || state.ytLive.nextPageToken;
+        const res = await fetch(url);
+        if (!res.ok) throw Object.assign(new Error('輪詢中斷'), { fatal: res.status < 500 && res.status !== 429 });
+        const data = await res.json();
+        if (isStale()) return;
+        state.ytLive.nextPageToken = data.nextPageToken || state.ytLive.nextPageToken;
         const items = Array.isArray(data.items) ? data.items : [];
 
         // 首次連線先將既有歷史訊息標記已讀，避免開台前的舊 SC 一次湧入蛋艙
@@ -2649,26 +2700,50 @@ async function pollYtLiveChatMessages() {
                 showToast(`收到並裝入 ${addedCount} 顆贊助扭蛋！`);
             }
         }
-        state.ytLive.pollTimer = setTimeout(pollYtLiveChatMessages, Math.max(3500, Number(data.pollingIntervalMillis) || 5000));
-    } catch { stopYtLivePolling(); noticeLiveLost('YT 直播聊天室連線中斷，新的贊助不會進來。'); }
+        state.ytLive.pollTimer = setTimeout(() => pollYtLiveChatMessages(session), Math.max(3500, Number(data.pollingIntervalMillis) || 5000));
+    } catch (err) {
+        if (isStale()) return;
+        // 網路或伺服器短暫異常先自動重試，讀取進度會保留，不會漏掉中間的贊助
+        if (!err?.fatal && failures < YT_MAX_POLL_RETRIES) {
+            state.ytLive.pollTimer = setTimeout(() => pollYtLiveChatMessages(session, failures + 1), Math.min(30000, 3500 * 2 ** failures));
+            return;
+        }
+        stopYtLivePolling(); noticeLiveLost('YT 直播聊天室連線中斷，新的贊助不會進來。');
+    }
 }
 function parseSuperChatAmountValue(e) { if (typeof e.amountValue === 'number' && !Number.isNaN(e.amountValue)) return e.amountValue; const m = String(e.amount || '').replace(/,/g, '').match(/[\d.]+/); return m ? parseFloat(m[0]) : 0; }
 function parseSuperChatCurrency(e) { if (e.currency) return e.currency.trim().toUpperCase(); const r = String(e.amount || ''); if (/NT\$|TWD/i.test(r)) return 'TWD'; if (/HK\$|HKD/i.test(r)) return 'HKD'; if (/US\$|USD|\$/i.test(r)) return 'USD'; if (/JP¥|¥|￥|JPY/i.test(r)) return 'JPY'; return state.ytConfig.currency || 'TWD'; }
-function enqueueSuperChatEntry(entry) {
-    if (state.ytLive.isExpired) return { added: false, count: 0, reason: 'expired' };
+// 手動輸入的「$450」視為基準幣別，有寫明幣別才換算；全形數字轉半形
+function parseManualYtAmount(text) {
+    const amount = text.normalize('NFKC');
+    const code = (amount.toUpperCase().match(/[A-Z]{3}/g) || []).find((c) => getRateToTwd(c));
+    const hasExplicitCurrency = /NT\$|HK\$|US\$|¥/i.test(amount);
+    return {
+        currency: code || (hasExplicitCurrency ? parseSuperChatCurrency({ amount }) : (state.ytConfig.currency || 'TWD')),
+        amountValue: parseSuperChatAmountValue({ amount }) || 0
+    };
+}
+// manual：主持人手動新增，不受截止時間、最低門檻與幣別限制（至少 1 顆），但倍數加碼規則相同
+function enqueueSuperChatEntry(entry, { manual = false } = {}) {
+    // 分頁在背景時倒數計時會延遲，所以直接比對截止時間
+    const isPastDeadline = state.ytLive.isExpired || (state.ytLive.endTime && Date.now() >= state.ytLive.endTime);
+    if (!manual && isPastDeadline) return { added: false, count: 0, reason: 'expired' };
     const baseCurrency = YT_CURRENCY_META[state.ytConfig.currency] ? state.ytConfig.currency : 'TWD';
     const minAmount = sanitizeYtAmountInput(state.ytConfig.minAmount, baseCurrency);
     const entryCurrency = parseSuperChatCurrency(entry), rawVal = parseSuperChatAmountValue(entry);
     let eff = rawVal;
-    if (minAmount > 0) {
-        if (entryCurrency !== baseCurrency) {
-            if (state.ytConfig.foreignCurrencyMode === 'sameOnly') return { added: false, count: 0, reason: 'currency', baseCurrency };
-            const fromM = YT_CURRENCY_META[entryCurrency], baseM = getYtCurrencyMeta(baseCurrency);
-            if (!fromM) return { added: false, count: 0, reason: 'currency', baseCurrency };
-            eff = (rawVal * fromM.rateToTwd) / baseM.rateToTwd;
+    if (entryCurrency !== baseCurrency) {
+        // 小奇點沒有幣別，不受「僅接受相同幣別」限制
+        const blocked = state.ytConfig.foreignCurrencyMode === 'sameOnly' && !entry.isBits;
+        if (blocked && !manual) return { added: false, count: 0, reason: 'currency', baseCurrency };
+        const rate = getRateToTwd(entryCurrency);
+        if (!rate && minAmount > 0 && !manual) {
+            setNotice('currency', { text: `${entry.author} 的 ${entry.amount}（${entryCurrency}）無法換算匯率，沒有裝入蛋艙，請手動新增。` });
+            return { added: false, count: 0, reason: 'currency', baseCurrency };
         }
-        if (eff + 1e-6 < minAmount) return { added: false, count: 0, reason: 'belowMin', baseCurrency };
+        eff = blocked || !rate ? 0 : (rawVal * rate) / getRateToTwd(baseCurrency);
     }
+    if (!manual && minAmount > 0 && eff + 1e-6 < minAmount) return { added: false, count: 0, reason: 'belowMin', baseCurrency };
     const allowDup = state.ytConfig.allowDuplicateUser === true;
     if (!allowDup && state.ytPool.some((i) => i.author === entry.author)) return { added: false, count: 0, reason: 'duplicate' };
     let ballCount = 1;
@@ -2702,10 +2777,17 @@ function simulateSuperChat() {
 function addManualYtEntry(e) {
     e.preventDefault(); const aEl = document.getElementById('ytManualAuthorInput'), amtEl = document.getElementById('ytManualAmountInput'), mEl = document.getElementById('ytManualMessageInput');
     const author = aEl.value.trim(); if (!author) { showToast('請輸入觀眾名稱'); aEl.focus(); return; }
-    if (!state.ytConfig.allowDuplicateUser && state.ytPool.some((i) => i.author === author)) { showToast(`「${author}」已在名單中`); return; }
-    state.ytPool.push({ id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, author, amount: amtEl.value.trim() || '手動新增', message: mEl.value.trim(), time: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) });
-    syncItemColors(); aEl.value = ''; amtEl.value = ''; mEl.value = ''; aEl.focus();
-    saveStateToStorage(); renderChamberCapsules(true); updateUIControls(); renderYtQueuePreview(); showToast(`已手動新增「${author}」`);
+    const amountText = amtEl.value.trim();
+    const r = enqueueSuperChatEntry({
+        id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        author,
+        amount: amountText || '手動新增',
+        ...parseManualYtAmount(amountText),
+        message: mEl.value.trim()
+    }, { manual: true });
+    if (!r.added) { showToast(`「${author}」已在名單中`); return; }
+    aEl.value = ''; amtEl.value = ''; mEl.value = ''; aEl.focus();
+    saveStateToStorage(); renderChamberCapsules(true); updateUIControls(); renderYtQueuePreview(); showToast(r.count > 1 ? `已手動新增「${author}」，依倍數共 ${r.count} 顆！` : `已手動新增「${author}」`);
 }
 function removeYtPoolItem(idx) { state.ytPool.splice(idx, 1); saveStateToStorage(); renderChamberCapsules(false); updateUIControls(); renderYtQueuePreview(); }
 function clearYtPool() {
@@ -2928,6 +3010,7 @@ if (!isObsView) document.addEventListener('keydown', (e) => {
         if (activeEl?.id === 'obsSettingsBtn') return;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         e.preventDefault();
+        if (e.repeat) return;
         if (revealOpen) { if (!state.isCapsuleOpened) crackOpenCapsule(); else closeRevealModal(); }
         else handleMainAction();
     }

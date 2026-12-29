@@ -70,7 +70,8 @@ export async function onRequestPost(context) {
 
         const text = await upstream.text();
         return new Response(text, {
-            status: upstream.status,
+            // Google answers 400 (not 401) for a bad key; the page shows its "check your key" hint on 401
+            status: upstream.status === 400 && text.includes('API_KEY_INVALID') ? 401 : upstream.status,
             headers: {
                 'Content-Type': 'application/json',
                 'Cache-Control': 'no-store'
