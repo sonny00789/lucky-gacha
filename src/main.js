@@ -1891,20 +1891,21 @@ const VOTE_CONFIG_KEY = 'gacha_vote_config';
 const VOTE_API_KEY_SESSION = 'gacha_vote_yt_key_session';
 const VOTE_DRAIN_TIMEOUT_MS = 15000;
 const VOTE_CLOCK_TIMEOUT_MS = 2000;
-const VOTE_CLOCK_ERROR_MS = 500; // 校時約有半秒誤差，開頭放寬，免得漏掉剛開始就投的票
+const VOTE_CLOCK_ERROR_MS = 500; // Date 標頭只精確到秒，取中間值後最多差半秒
 const VOTE_MAX_TIED_NAMES = 3;
 
 const voteConfig = {
     live: false, platform: null, youtubeUrl: '', twitchChannel: '', seconds: 0,
     options: ['就決定是它', '換一個', '再想想'],
-    apiKey: ''
+    apiKey: '',
+    manualFields: [] // 使用者在投票視窗手動填的欄位，不用直播贊助的值蓋掉
 };
 const voters = new Set();
-const votePrefilled = {}; // 上次從直播贊助帶入的值
 let votePlatform = 'youtube';
 let voteChat = null;
 let voteTicker = null;
 let voteStartedAt = null;
+let voteStartSlack = 0; // 開頭放寬的時間，免得校時誤差漏掉剛開始就投的票
 let voteCutoff = null; // 按下結束或倒數到的時間
 let voteClockOffset = null; // 伺服器時間減這台電腦的時間；這場量不到時是 null，當作兩邊一致
 let voteRenderQueued = false;
@@ -1914,13 +1915,14 @@ function isVoteRunning() { return ['connecting', 'voting', 'closing'].includes(s
 
 function loadVoteConfig() {
     try {
-        const { live, platform, youtubeUrl, twitchChannel, seconds, options } = JSON.parse(localStorage.getItem(VOTE_CONFIG_KEY)) || {};
+        const { live, platform, youtubeUrl, twitchChannel, seconds, options, manualFields } = JSON.parse(localStorage.getItem(VOTE_CONFIG_KEY)) || {};
         voteConfig.live = live === true;
         voteConfig.platform = ['youtube', 'twitch'].includes(platform) ? platform : null;
         if (typeof youtubeUrl === 'string') voteConfig.youtubeUrl = youtubeUrl;
         if (typeof twitchChannel === 'string') voteConfig.twitchChannel = twitchChannel;
         voteConfig.seconds = [30, 60, 180].includes(seconds) ? seconds : 0;
         if (Array.isArray(options)) voteConfig.options = options.filter((t) => typeof t === 'string');
+        voteConfig.manualFields = Array.isArray(manualFields) ? manualFields : [];
     } catch {}
     try { voteConfig.apiKey = sessionStorage.getItem(VOTE_API_KEY_SESSION) || ''; } catch {}
 }
@@ -1940,14 +1942,21 @@ function forgetSponsorVoteKey() {
     loadVoteConfig();
     if (!voteConfig.apiKey || voteConfig.apiKey !== state.ytConfig.apiKey) return;
     voteConfig.apiKey = '';
-    delete votePrefilled.apiKey;
     saveVoteConfig();
 }
 
 function saveVoteInputs() {
-    voteConfig.youtubeUrl = document.getElementById('voteYoutubeInput').value.trim();
-    voteConfig.apiKey = document.getElementById('voteApiKeyInput').value.trim();
-    voteConfig.twitchChannel = document.getElementById('voteTwitchInput').value.trim();
+    [
+        ['youtubeUrl', 'voteYoutubeInput', state.ytConfig.videoUrlOrId],
+        ['apiKey', 'voteApiKeyInput', state.ytConfig.apiKey],
+        ['twitchChannel', 'voteTwitchInput', state.ytConfig.twitchChannel]
+    ].forEach(([field, inputId, sponsorValue]) => {
+        const value = document.getElementById(inputId).value.trim();
+        if (value === voteConfig[field]) return;
+        voteConfig[field] = value;
+        voteConfig.manualFields = voteConfig.manualFields.filter((name) => name !== field);
+        if (value && value !== sponsorValue) voteConfig.manualFields.push(field); // 清空或填回贊助的值，就恢復自動帶入
+    });
     saveVoteConfig();
 }
 
@@ -1957,10 +1966,10 @@ function openVoteModal() {
     // 直播贊助連著直播時直接帶入，不用再貼一次；使用者在投票視窗改過的不蓋掉
     const { activePlatform } = state.ytLive;
     const prefill = (field, sponsorValue, platform) => {
-        const isNew = activePlatform === platform && votePrefilled[field] !== sponsorValue;
-        if (!sponsorValue || (voteConfig[field] && !isNew)) return;
+        const isFollowing = activePlatform === platform && !voteConfig.manualFields.includes(field);
+        if (!sponsorValue || (voteConfig[field] && !isFollowing)) return;
         voteConfig[field] = sponsorValue;
-        votePrefilled[field] = sponsorValue;
+        voteConfig.manualFields = voteConfig.manualFields.filter((name) => name !== field);
         saveVoteConfig();
     };
     prefill('youtubeUrl', state.ytConfig.videoUrlOrId, 'youtube');
@@ -2060,10 +2069,11 @@ async function measureVoteClock() {
         const sentAt = Date.now();
         const res = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(VOTE_CLOCK_TIMEOUT_MS) });
         const serverAt = Date.parse(res.headers.get('date')) + 500; // 標頭只精確到秒，取中間值
-        const offset = serverAt - (sentAt + Date.now()) / 2;
-        if (Number.isFinite(offset)) return offset;
+        const halfTrip = (Date.now() - sentAt) / 2;
+        const offset = serverAt - (sentAt + halfTrip);
+        if (Number.isFinite(offset)) return { offset, error: VOTE_CLOCK_ERROR_MS + halfTrip };
     } catch {}
-    return null;
+    return { offset: null, error: VOTE_CLOCK_ERROR_MS };
 }
 
 function startLiveVote() {
@@ -2081,12 +2091,13 @@ function startLiveVote() {
     const handlers = {
         async onReady() {
             state.vote.isDown = false;
-            const offset = await clockReady;
+            const { offset, error } = await clockReady;
             if (voteChat !== chat) return;
             // 連上聊天室、校正好時鐘才開始計時；斷線重連時不重新計時
             if (state.vote.status === 'connecting') {
                 state.vote.status = 'voting';
                 voteClockOffset = offset;
+                voteStartSlack = error;
                 voteStartedAt = Date.now();
                 state.vote.endsAt = voteConfig.seconds ? voteStartedAt + voteConfig.seconds * 1000 : null;
                 voteTicker = setInterval(() => {
@@ -2140,7 +2151,7 @@ function receiveChatVote({ userId, name, text, at }) {
     // 開始前、截止後才送出的留言不算；截止前送出、晚一點才讀到的照算
     const localAt = at - voteClockOffset;
     const cutoff = voteCutoff ?? vote.endsAt;
-    if (localAt < voteStartedAt - VOTE_CLOCK_ERROR_MS || (cutoff && localAt > cutoff)) return;
+    if (localAt < voteStartedAt - voteStartSlack || (cutoff && localAt > cutoff)) return;
     const number = parseVoteNumber(text);
     const option = vote.options[number - 1];
     if (!option || voters.has(userId)) return;
