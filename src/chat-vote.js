@@ -1,10 +1,11 @@
 // 開放討論的聊天室計票：把 Twitch／YouTube 的留言統一成 { userId, name, text, at }。
-// 兩種連線都回傳 { drain, close }：drain 會把結束前送出、還沒讀到的留言補讀完。
+// 兩種連線都回傳 { drain, close }：drain 會補讀結束前送出、還沒讀到的留言，回傳有沒有讀完整。
 
 const TWITCH_JOIN_TIMEOUT_MS = 10000;
 const TWITCH_PING_MS = 30000;
 const TWITCH_SILENT_MS = 100000; // 分頁在背景時計時器最慢 60 秒一次
 const YT_MIN_POLL_MS = 3500;
+const YT_DRAIN_RETRY_MS = 1000;
 const YT_API = 'https://www.googleapis.com/youtube/v3';
 
 // 整則留言只有數字才算票：1、#1、１、1️⃣。看不見的字元（Twitch 外掛用來重複發言）先去掉
@@ -31,6 +32,7 @@ export function openTwitchChat(channel, { onReady, onMessage, onDown, onFail }) 
     let ws = null;
     let closed = false;
     let everJoined = false;
+    let online = false;
     let attempt = 0;
     let retryTimer = null;
 
@@ -62,6 +64,7 @@ export function openTwitchChat(channel, { onReady, onMessage, onDown, onFail }) 
                 if (!joined && (command === 'ROOMSTATE' || command === '366')) {
                     joined = true;
                     everJoined = true;
+                    online = true;
                     attempt = 0;
                     clearTimeout(joinTimer);
                     onReady();
@@ -78,6 +81,7 @@ export function openTwitchChat(channel, { onReady, onMessage, onDown, onFail }) 
             clearTimeout(joinTimer);
             clearInterval(pingTimer);
             if (closed || ws !== socket) return;
+            online = false;
             if (!everJoined) {
                 closed = true;
                 onFail('連不到這個 Twitch 聊天室，請檢查頻道網址或稍後再試');
@@ -90,7 +94,7 @@ export function openTwitchChat(channel, { onReady, onMessage, onDown, onFail }) 
     connect();
 
     return {
-        drain: async () => {},
+        drain: async () => online,
         close() {
             closed = true;
             clearTimeout(retryTimer);
@@ -185,7 +189,17 @@ export function openYoutubeChat(videoId, apiKey, { onReady, onMessage, onDown, o
             draining = true;
             clearTimeout(timer);
             await inFlight?.catch(() => {});
-            if (!closed) await readVotes().catch(() => {});
+            // 暫時性錯誤就重試，等待上限由呼叫端決定（時間到會 close）
+            while (!closed) {
+                try {
+                    await readVotes();
+                    return true;
+                } catch (err) {
+                    if (err.fatal) return false;
+                    await new Promise((resolve) => setTimeout(resolve, YT_DRAIN_RETRY_MS));
+                }
+            }
+            return false;
         },
         close() {
             closed = true;

@@ -109,6 +109,7 @@ const state = {
         live: false,
         status: 'idle', // idle | connecting | voting | closing | ended
         isDown: false,
+        isIncomplete: false, // 結束時沒能讀完最後的留言
         options: [], // { text, count }
         lastVote: null, // { name, number, text }
         endsAt: null
@@ -1860,7 +1861,6 @@ function downloadCurrentScreenshot() {
 const VOTE_CONFIG_KEY = 'gacha_vote_config';
 const VOTE_API_KEY_SESSION = 'gacha_vote_yt_key_session';
 const VOTE_MAX_OPTIONS = 9;
-const VOTE_LATE_MS = 3000;
 const VOTE_DRAIN_TIMEOUT_MS = 6000;
 
 const voteConfig = {
@@ -1871,6 +1871,8 @@ const voteConfig = {
 const voters = new Set();
 let voteChat = null;
 let voteTicker = null;
+let voteCutoff = null; // 按下結束或倒數到的時間
+let voteClockOffset = 0; // 伺服器時間減這台電腦的時間
 let voteRenderQueued = false;
 let voteSyncTimer = null;
 
@@ -1958,7 +1960,8 @@ function disconnectVoteChat() {
 function clearVotes() {
     voters.clear();
     state.vote.options.forEach((option) => { option.count = 0; });
-    Object.assign(state.vote, { status: 'idle', isDown: false, lastVote: null, endsAt: null });
+    voteCutoff = null;
+    Object.assign(state.vote, { status: 'idle', isDown: false, isIncomplete: false, lastVote: null, endsAt: null });
 }
 
 function resetVotes() {
@@ -1988,6 +1991,17 @@ function handleVoteMainAction() {
     else if (!isVoteRunning()) startLiveVote();
 }
 
+// 留言時間是平台伺服器的時間。先量出這台電腦的時鐘誤差，截止時間才不會誤刪或多算票
+async function measureVoteClock() {
+    try {
+        const sentAt = Date.now();
+        const res = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+        const serverAt = Date.parse(res.headers.get('date')) + 500; // 標頭只精確到秒，取中間值
+        const offset = serverAt - (sentAt + Date.now()) / 2;
+        if (Number.isFinite(offset)) voteClockOffset = offset;
+    } catch {}
+}
+
 function startLiveVote() {
     const useTwitch = voteConfig.platform === 'twitch';
     const target = useTwitch ? extractTwitchChannel(voteConfig.twitchChannel) : extractYoutubeVideoId(voteConfig.youtubeUrl);
@@ -1998,6 +2012,7 @@ function startLiveVote() {
     disconnectVoteChat();
     clearVotes();
     showVoteBulkEdit(false);
+    measureVoteClock();
     state.vote.status = 'connecting';
     const handlers = {
         onReady() {
@@ -2035,21 +2050,24 @@ async function endLiveVote() {
     if (state.vote.status !== 'voting') return;
     const chat = voteChat;
     clearInterval(voteTicker);
+    voteCutoff = Math.min(Date.now(), state.vote.endsAt || Infinity);
     state.vote.status = 'closing';
     renderVote();
-    await Promise.race([chat.drain(), new Promise((resolve) => setTimeout(resolve, VOTE_DRAIN_TIMEOUT_MS))]);
+    const isComplete = await Promise.race([chat.drain(), new Promise((resolve) => setTimeout(resolve, VOTE_DRAIN_TIMEOUT_MS, false))]);
     if (voteChat !== chat) return;
     disconnectVoteChat();
-    Object.assign(state.vote, { status: 'ended', isDown: false, endsAt: null });
+    Object.assign(state.vote, { status: 'ended', isDown: false, isIncomplete: !isComplete, endsAt: null });
     renderVote();
     syncObs();
+    if (!isComplete) showToast('聊天室連線不穩，最後幾秒的票可能沒有算到');
 }
 
 function receiveChatVote({ userId, name, text, at }) {
     const { vote } = state;
     if (vote.status !== 'voting' && vote.status !== 'closing') return;
-    // 分頁在背景時倒數會延遲，超過截止時間才送出的留言不算
-    if (vote.endsAt && Date.now() > vote.endsAt + VOTE_LATE_MS && at > vote.endsAt) return;
+    // 截止後才送出的留言不算；截止前送出、晚一點才讀到的照算
+    const cutoff = voteCutoff ?? vote.endsAt;
+    if (cutoff && at > cutoff + voteClockOffset) return;
     const number = parseVoteNumber(text);
     const option = vote.options[number - 1];
     if (!option || voters.has(userId)) return;
@@ -2129,14 +2147,14 @@ function toggleVoteBulkEdit() {
 }
 
 function renderVoteStatus() {
-    const { live, status, isDown, endsAt, options } = state.vote;
+    const { live, status, isDown, isIncomplete, endsAt, options } = state.vote;
     const total = options.reduce((sum, option) => sum + option.count, 0);
     let text = '一般點擊投票模式';
     let dot = 'bg-slate-400';
     if (live) {
         if (status === 'connecting') { text = '正在連線聊天室…'; dot = 'bg-[#F59E0B] animate-pulse'; }
         else if (status === 'closing') { text = '正在結算最後的票…'; dot = 'bg-[#F59E0B] animate-pulse'; }
-        else if (status === 'ended') { text = `投票結束・共 ${total} 票`; dot = 'bg-[#0284C7]'; }
+        else if (status === 'ended') { text = `投票結束・共 ${total} 票${isIncomplete ? '（最後幾秒可能漏票）' : ''}`; dot = 'bg-[#0284C7]'; }
         else if (status === 'voting') {
             const left = endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : 0;
             text = `${isDown ? '聊天室重新連線中' : '投票中'}${endsAt ? `・剩 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}・${total} 票`;
