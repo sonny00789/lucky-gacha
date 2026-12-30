@@ -1891,23 +1891,23 @@ const VOTE_CONFIG_KEY = 'gacha_vote_config';
 const VOTE_API_KEY_SESSION = 'gacha_vote_yt_key_session';
 const VOTE_DRAIN_TIMEOUT_MS = 15000;
 const VOTE_CLOCK_TIMEOUT_MS = 2000;
-const VOTE_CLOCK_ERROR_MS = 500; // Date 標頭只精確到秒，取中間值後最多差半秒
+const VOTE_CLOCK_SAMPLES = 6;
+const VOTE_CLOCK_MARGIN_MS = 100; // 本站和聊天平台的時鐘也可能差一點
 const VOTE_MAX_TIED_NAMES = 3;
 
 const voteConfig = {
     live: false, platform: null, youtubeUrl: '', twitchChannel: '', seconds: 0,
     options: ['就決定是它', '換一個', '再想想'],
     apiKey: '',
-    manualFields: [] // 使用者在投票視窗手動填的欄位，不用直播贊助的值蓋掉
+    fieldSources: {} // 欄位的值從哪來：'manual' 是在投票視窗手動填的，'sponsor' 是從直播贊助帶入的
 };
 const voters = new Set();
 let votePlatform = 'youtube';
 let voteChat = null;
 let voteTicker = null;
 let voteStartedAt = null;
-let voteStartSlack = 0; // 開頭放寬的時間，免得校時誤差漏掉剛開始就投的票
 let voteCutoff = null; // 按下結束或倒數到的時間
-let voteClockOffset = null; // 伺服器時間減這台電腦的時間；這場量不到時是 null，當作兩邊一致
+let voteClock = null; // 這場的校時結果，見 sampleVoteClock
 let voteRenderQueued = false;
 let voteSyncTimer = null;
 
@@ -1915,14 +1915,16 @@ function isVoteRunning() { return ['connecting', 'voting', 'closing'].includes(s
 
 function loadVoteConfig() {
     try {
-        const { live, platform, youtubeUrl, twitchChannel, seconds, options, manualFields } = JSON.parse(localStorage.getItem(VOTE_CONFIG_KEY)) || {};
+        const { live, platform, youtubeUrl, twitchChannel, seconds, options, fieldSources, manualFields } = JSON.parse(localStorage.getItem(VOTE_CONFIG_KEY)) || {};
         voteConfig.live = live === true;
         voteConfig.platform = ['youtube', 'twitch'].includes(platform) ? platform : null;
         if (typeof youtubeUrl === 'string') voteConfig.youtubeUrl = youtubeUrl;
         if (typeof twitchChannel === 'string') voteConfig.twitchChannel = twitchChannel;
         voteConfig.seconds = [30, 60, 180].includes(seconds) ? seconds : 0;
         if (Array.isArray(options)) voteConfig.options = options.filter((t) => typeof t === 'string');
-        voteConfig.manualFields = Array.isArray(manualFields) ? manualFields : [];
+        voteConfig.fieldSources = { ...fieldSources };
+        // 舊版只記錄手動填過的欄位
+        if (Array.isArray(manualFields)) manualFields.forEach((field) => { voteConfig.fieldSources[field] ??= 'manual'; });
     } catch {}
     try { voteConfig.apiKey = sessionStorage.getItem(VOTE_API_KEY_SESSION) || ''; } catch {}
 }
@@ -1954,8 +1956,8 @@ function saveVoteInputs() {
         const value = document.getElementById(inputId).value.trim();
         if (value === voteConfig[field]) return;
         voteConfig[field] = value;
-        voteConfig.manualFields = voteConfig.manualFields.filter((name) => name !== field);
-        if (value && value !== sponsorValue) voteConfig.manualFields.push(field); // 清空或填回贊助的值，就恢復自動帶入
+        // 清空或填回贊助的值，就恢復自動帶入
+        voteConfig.fieldSources[field] = value && value !== sponsorValue ? 'manual' : 'sponsor';
     });
     saveVoteConfig();
 }
@@ -1965,9 +1967,12 @@ function openVoteModal() {
     loadVoteConfig();
     // 直播贊助設定過直播時直接帶入，不用再貼一次；在投票視窗手動填過的不蓋掉
     const prefill = (field, sponsorValue) => {
-        if (!sponsorValue || (voteConfig[field] && voteConfig.manualFields.includes(field))) return;
-        voteConfig[field] = sponsorValue;
-        voteConfig.manualFields = voteConfig.manualFields.filter((name) => name !== field);
+        const source = voteConfig[field] ? voteConfig.fieldSources[field] : 'sponsor';
+        if (source === 'manual') return;
+        // 贊助那邊清空時，只清從贊助帶入的值；舊版留下、不知道來源的不動
+        if (!sponsorValue && (source !== 'sponsor' || state.appMode !== 'ytSuperChat')) return;
+        voteConfig[field] = sponsorValue || '';
+        voteConfig.fieldSources[field] = 'sponsor';
         saveVoteConfig();
     };
     prefill('youtubeUrl', state.ytConfig.videoUrlOrId);
@@ -2062,17 +2067,41 @@ function handleVoteMainAction() {
     else if (!isVoteRunning()) startLiveVote();
 }
 
-// 留言時間是平台伺服器的時間。先量出這台電腦的時鐘誤差，截止時間才不會誤刪或多算票
-async function measureVoteClock() {
+// 用本站回應的 Date 標頭校時。clock 的 low～high 是「伺服器時間減這台電腦時間」的可能範圍，每量一次就縮小
+async function sampleVoteClock(clock) {
     try {
         const sentAt = Date.now();
         const res = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(VOTE_CLOCK_TIMEOUT_MS) });
-        const serverAt = Date.parse(res.headers.get('date')) + 500; // 標頭只精確到秒，取中間值
-        const halfTrip = (Date.now() - sentAt) / 2;
-        const offset = serverAt - (sentAt + halfTrip);
-        if (Number.isFinite(offset)) return { offset, error: VOTE_CLOCK_ERROR_MS + halfTrip };
+        const receivedAt = Date.now();
+        const serverAt = Date.parse(res.headers.get('date')); // 只精確到秒，實際時間在這一秒內
+        if (!serverAt || receivedAt < sentAt) return;
+        const low = serverAt - receivedAt;
+        const high = serverAt + 1000 - sentAt;
+        // 和之前的範圍對不上，代表其中一次不準，用這次的重新開始
+        const isConsistent = low <= clock.high && high >= clock.low;
+        Object.assign(clock, {
+            low: isConsistent ? Math.max(clock.low, low) : low,
+            high: isConsistent ? Math.min(clock.high, high) : high,
+            halfTrip: (receivedAt - sentAt) / 2
+        });
     } catch {}
-    return { offset: null, error: VOTE_CLOCK_ERROR_MS };
+}
+
+// 挑預測的換秒瞬間再量，看標頭跳秒了沒，每次約可把範圍減半
+async function refineVoteClock(clock) {
+    for (let i = 1; i < VOTE_CLOCK_SAMPLES; i++) {
+        const { offset } = readVoteClock(clock);
+        const arrivesAt = Date.now() + clock.halfTrip + offset;
+        await new Promise((resolve) => setTimeout(resolve, 1000 - arrivesAt % 1000));
+        if (voteClock !== clock || !isVoteRunning()) return;
+        await sampleVoteClock(clock);
+    }
+}
+
+// 量不到時 isKnown 是 false
+function readVoteClock({ low, high }) {
+    const isKnown = Number.isFinite(low) && Number.isFinite(high);
+    return isKnown ? { isKnown, offset: (low + high) / 2, error: (high - low) / 2 + VOTE_CLOCK_MARGIN_MS } : { isKnown, offset: 0, error: 0 };
 }
 
 function startLiveVote() {
@@ -2085,18 +2114,19 @@ function startLiveVote() {
 
     disconnectVoteChat();
     clearVotes();
-    const clockReady = measureVoteClock();
+    const clock = { low: -Infinity, high: Infinity, halfTrip: 0 };
+    const clockReady = sampleVoteClock(clock);
+    voteClock = clock;
     state.vote.status = 'connecting';
     const handlers = {
         async onReady() {
             state.vote.isDown = false;
-            const { offset, error } = await clockReady;
+            await clockReady;
             if (voteChat !== chat) return;
             // 連上聊天室、校正好時鐘才開始計時；斷線重連時不重新計時
             if (state.vote.status === 'connecting') {
                 state.vote.status = 'voting';
-                voteClockOffset = offset;
-                voteStartSlack = error;
+                refineVoteClock(clock);
                 voteStartedAt = Date.now();
                 state.vote.endsAt = voteConfig.seconds ? voteStartedAt + voteConfig.seconds * 1000 : null;
                 voteTicker = setInterval(() => {
@@ -2133,11 +2163,13 @@ async function endLiveVote() {
     state.vote.status = 'closing';
     renderVote();
     syncObs();
-    const isDrained = await Promise.race([chat.drain(voteCutoff + voteClockOffset), new Promise((resolve) => setTimeout(resolve, VOTE_DRAIN_TIMEOUT_MS, false))]);
+    voteClock = { ...voteClock }; // 結算都用這一刻的校時結果，還在量的不再影響
+    const { isKnown, offset, error } = readVoteClock(voteClock);
+    const isDrained = await Promise.race([chat.drain(voteCutoff + offset + error), new Promise((resolve) => setTimeout(resolve, VOTE_DRAIN_TIMEOUT_MS, false))]);
     if (voteChat !== chat) return;
     disconnectVoteChat();
-    // 沒校到時，這台電腦的時鐘若不準，頭尾的票可能算錯
-    const isComplete = isDrained && voteClockOffset !== null;
+    // 沒校到時用留言到達的時間判斷，最後幾秒的票可能來不及算
+    const isComplete = isDrained && isKnown;
     Object.assign(state.vote, { status: 'ended', isDown: false, isIncomplete: !isComplete, endsAt: null });
     renderVote();
     syncObs();
@@ -2148,9 +2180,11 @@ function receiveChatVote({ userId, name, text, at }) {
     const { vote } = state;
     if (vote.status !== 'voting' && vote.status !== 'closing') return;
     // 開始前、截止後才送出的留言不算；截止前送出、晚一點才讀到的照算
-    const localAt = at - voteClockOffset;
+    // 校時誤差範圍內的都算，免得漏掉有效的票；沒校到時改看留言到達的時間，不管電腦時鐘準不準都能算票
+    const { isKnown, offset, error } = readVoteClock(voteClock);
+    const sentAt = isKnown ? at - offset : Date.now();
     const cutoff = voteCutoff ?? vote.endsAt;
-    if (localAt < voteStartedAt - voteStartSlack || (cutoff && localAt > cutoff)) return;
+    if (sentAt < voteStartedAt - error || (cutoff && sentAt > cutoff + error)) return;
     const number = parseVoteNumber(text);
     const option = vote.options[number - 1];
     if (!option || voters.has(userId)) return;
