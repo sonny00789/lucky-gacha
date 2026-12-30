@@ -1906,7 +1906,7 @@ let voteChat = null;
 let voteTicker = null;
 let voteStartedAt = null;
 let voteCutoff = null; // 按下結束或倒數到的時間
-let voteClockOffset = null; // 伺服器時間減這台電腦的時間，量不到時是 null
+let voteClockOffset = null; // 伺服器時間減這台電腦的時間；這場量不到時是 null，當作兩邊一致
 let voteRenderQueued = false;
 let voteSyncTimer = null;
 
@@ -1961,6 +1961,7 @@ function openVoteModal() {
         if (!sponsorValue || (voteConfig[field] && !isNew)) return;
         voteConfig[field] = sponsorValue;
         votePrefilled[field] = sponsorValue;
+        saveVoteConfig();
     };
     prefill('youtubeUrl', state.ytConfig.videoUrlOrId, 'youtube');
     prefill('apiKey', state.ytConfig.apiKey, 'youtube');
@@ -2060,8 +2061,9 @@ async function measureVoteClock() {
         const res = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(VOTE_CLOCK_TIMEOUT_MS) });
         const serverAt = Date.parse(res.headers.get('date')) + 500; // 標頭只精確到秒，取中間值
         const offset = serverAt - (sentAt + Date.now()) / 2;
-        if (Number.isFinite(offset)) voteClockOffset = offset;
+        if (Number.isFinite(offset)) return offset;
     } catch {}
+    return null;
 }
 
 function startLiveVote() {
@@ -2079,11 +2081,12 @@ function startLiveVote() {
     const handlers = {
         async onReady() {
             state.vote.isDown = false;
-            if (state.vote.status === 'connecting') await clockReady;
+            const offset = await clockReady;
             if (voteChat !== chat) return;
             // 連上聊天室、校正好時鐘才開始計時；斷線重連時不重新計時
             if (state.vote.status === 'connecting') {
                 state.vote.status = 'voting';
+                voteClockOffset = offset;
                 voteStartedAt = Date.now();
                 state.vote.endsAt = voteConfig.seconds ? voteStartedAt + voteConfig.seconds * 1000 : null;
                 voteTicker = setInterval(() => {
@@ -2120,25 +2123,24 @@ async function endLiveVote() {
     state.vote.status = 'closing';
     renderVote();
     syncObs();
-    const serverCutoff = voteClockOffset === null ? null : voteCutoff + voteClockOffset;
-    const isComplete = await Promise.race([chat.drain(serverCutoff), new Promise((resolve) => setTimeout(resolve, VOTE_DRAIN_TIMEOUT_MS, false))]);
+    const isDrained = await Promise.race([chat.drain(voteCutoff + voteClockOffset), new Promise((resolve) => setTimeout(resolve, VOTE_DRAIN_TIMEOUT_MS, false))]);
     if (voteChat !== chat) return;
     disconnectVoteChat();
+    // 沒校到時，這台電腦的時鐘若不準，頭尾的票可能算錯
+    const isComplete = isDrained && voteClockOffset !== null;
     Object.assign(state.vote, { status: 'ended', isDown: false, isIncomplete: !isComplete, endsAt: null });
     renderVote();
     syncObs();
-    if (!isComplete) showToast('聊天室連線不穩，可能有些票沒有算到');
+    if (!isComplete) showToast('連線不穩，可能有些票沒有算到');
 }
 
 function receiveChatVote({ userId, name, text, at }) {
     const { vote } = state;
     if (vote.status !== 'voting' && vote.status !== 'closing') return;
     // 開始前、截止後才送出的留言不算；截止前送出、晚一點才讀到的照算
-    if (voteClockOffset !== null) {
-        const localAt = at - voteClockOffset;
-        const cutoff = voteCutoff ?? vote.endsAt;
-        if (localAt < voteStartedAt - VOTE_CLOCK_ERROR_MS || (cutoff && localAt > cutoff)) return;
-    }
+    const localAt = at - voteClockOffset;
+    const cutoff = voteCutoff ?? vote.endsAt;
+    if (localAt < voteStartedAt - VOTE_CLOCK_ERROR_MS || (cutoff && localAt > cutoff)) return;
     const number = parseVoteNumber(text);
     const option = vote.options[number - 1];
     if (!option || voters.has(userId)) return;
@@ -3302,14 +3304,24 @@ function renderYtQueuePreview() {
 }
 
 let pendingConfirmCallback = null;
+let confirmReturnFocus = null;
 function openConfirmModal({ title, message, confirmText = '確定清空', onConfirm }) {
     document.getElementById('confirmModalTitle').textContent = title;
     document.getElementById('confirmModalMessage').textContent = message;
     document.getElementById('confirmModalOkBtn').textContent = confirmText;
     pendingConfirmCallback = typeof onConfirm === 'function' ? onConfirm : null;
     const m = document.getElementById('confirmModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    // 鍵盤焦點移到確認框，Enter 才不會按到底下的投票按鈕
+    if (!m.contains(document.activeElement)) confirmReturnFocus = document.activeElement;
+    m.firstElementChild.focus({ preventScroll: true });
+    document.getElementById('voteModal').inert = true;
 }
-function closeConfirmModal() { const m = document.getElementById('confirmModal'); m.classList.add('hidden'); m.classList.remove('flex'); pendingConfirmCallback = null; }
+function closeConfirmModal() {
+    const m = document.getElementById('confirmModal'); m.classList.add('hidden'); m.classList.remove('flex'); pendingConfirmCallback = null;
+    document.getElementById('voteModal').inert = false;
+    confirmReturnFocus?.focus({ preventScroll: true });
+    confirmReturnFocus = null;
+}
 function executeConfirmAction() { const cb = pendingConfirmCallback; closeConfirmModal(); if (cb) cb(); }
 
 let toastTimer = null;

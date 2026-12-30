@@ -1,6 +1,6 @@
 // 開放討論的聊天室計票：把 Twitch／YouTube 的留言統一成 { userId, name, text, at }。
 // 兩種連線都回傳 { drain, close }。drain(cutoff) 會等截止前送出、還在路上的留言，回傳這場有沒有讀完整；
-// cutoff 是平台時間，不知道時傳 null。等待上限由呼叫端決定（時間到會 close）。
+// cutoff 是平台時間。等待上限由呼叫端決定（時間到會 close）。
 
 const TWITCH_JOIN_TIMEOUT_MS = 10000;
 const TWITCH_PING_MS = 30000;
@@ -215,7 +215,7 @@ export function openYoutubeChat(videoId, apiKey, { onReady, onMessage, onDown, o
                 try {
                     const { items = [] } = await readVotes();
                     // 讀到截止後的留言，或截止一小段時間後再讀已沒有更多，才算讀完
-                    if (cutoff && items.some(({ snippet }) => Date.parse(snippet?.publishedAt) > cutoff)) return true;
+                    if (items.some(({ snippet }) => Date.parse(snippet?.publishedAt) > cutoff)) return true;
                     if (readAt - drainAt >= YT_SETTLE_MS && items.length < YT_PAGE_SIZE) return true;
                 } catch (err) {
                     if (err.fatal) return false;
