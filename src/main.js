@@ -1963,19 +1963,18 @@ function saveVoteInputs() {
 function openVoteModal() {
     if (!state.isRevealOpen || !state.isCapsuleOpened || state.vote.isOpen) return;
     loadVoteConfig();
-    // 直播贊助連著直播時直接帶入，不用再貼一次；使用者在投票視窗改過的不蓋掉
-    const { activePlatform } = state.ytLive;
-    const prefill = (field, sponsorValue, platform) => {
-        const isFollowing = activePlatform === platform && !voteConfig.manualFields.includes(field);
-        if (!sponsorValue || (voteConfig[field] && !isFollowing)) return;
+    // 直播贊助設定過直播時直接帶入，不用再貼一次；在投票視窗手動填過的不蓋掉
+    const prefill = (field, sponsorValue) => {
+        if (!sponsorValue || (voteConfig[field] && voteConfig.manualFields.includes(field))) return;
         voteConfig[field] = sponsorValue;
         voteConfig.manualFields = voteConfig.manualFields.filter((name) => name !== field);
         saveVoteConfig();
     };
-    prefill('youtubeUrl', state.ytConfig.videoUrlOrId, 'youtube');
-    prefill('apiKey', state.ytConfig.apiKey, 'youtube');
-    prefill('twitchChannel', state.ytConfig.twitchChannel, 'twitch');
-    votePlatform = voteConfig.platform || (activePlatform === 'twitch' ? 'twitch' : 'youtube');
+    prefill('youtubeUrl', state.ytConfig.videoUrlOrId);
+    prefill('apiKey', state.ytConfig.apiKey);
+    prefill('twitchChannel', state.ytConfig.twitchChannel);
+    const platform = voteConfig.platform || state.ytLive.activePlatform || state.ytConfig.platform;
+    votePlatform = platform === 'twitch' ? 'twitch' : 'youtube';
 
     document.getElementById('voteYoutubeInput').value = voteConfig.youtubeUrl;
     document.getElementById('voteApiKeyInput').value = voteConfig.apiKey;
