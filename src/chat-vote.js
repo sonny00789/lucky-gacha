@@ -11,7 +11,7 @@ const YT_API = 'https://www.googleapis.com/youtube/v3';
 // 整則留言只有數字才算票：1、#1、１、1️⃣。看不見的字元（Twitch 外掛用來重複發言）先去掉
 export function parseVoteNumber(text) {
     const clean = String(text ?? '').normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFE0F\uFEFF\u20E3\u{E0000}-\u{E007F}]/gu, '').trim();
-    const match = clean.match(/^#?\s*0*([1-9]\d?)$/);
+    const match = clean.match(/^#?\s*0*([1-9]\d*)$/);
     return match ? Number(match[1]) : 0;
 }
 

@@ -1860,7 +1860,6 @@ function downloadCurrentScreenshot() {
 // --- 開放討論・二次選擇：每次打開都是新的一場，票數與投過票的名單從零開始 ---
 const VOTE_CONFIG_KEY = 'gacha_vote_config';
 const VOTE_API_KEY_SESSION = 'gacha_vote_yt_key_session';
-const VOTE_MAX_OPTIONS = 9;
 const VOTE_DRAIN_TIMEOUT_MS = 6000;
 
 const voteConfig = {
@@ -1886,7 +1885,7 @@ function loadVoteConfig() {
         if (typeof youtubeUrl === 'string') voteConfig.youtubeUrl = youtubeUrl;
         if (typeof twitchChannel === 'string') voteConfig.twitchChannel = twitchChannel;
         if ([30, 60, 180].includes(seconds)) voteConfig.seconds = seconds;
-        if (Array.isArray(options)) voteConfig.options = options.filter((t) => typeof t === 'string').slice(0, VOTE_MAX_OPTIONS);
+        if (Array.isArray(options)) voteConfig.options = options.filter((t) => typeof t === 'string');
     } catch {}
     try { voteConfig.apiKey = sessionStorage.getItem(VOTE_API_KEY_SESSION) || ''; } catch {}
 }
@@ -2114,7 +2113,6 @@ function addVoteOption(e) {
     const text = input.value.trim();
     if (!text) return;
     if (voteConfig.options.includes(text)) { showToast('這個選項已經有了'); return; }
-    if (voteConfig.options.length >= VOTE_MAX_OPTIONS) { showToast(`最多 ${VOTE_MAX_OPTIONS} 個選項`); return; }
     input.value = '';
     setVoteOptions([...voteConfig.options, text]);
 }
@@ -2140,8 +2138,7 @@ function toggleVoteBulkEdit() {
     const isEditing = !bulkInput.classList.contains('hidden');
     if (isEditing) {
         const texts = [...new Set(bulkInput.value.split('\n').map((t) => t.trim().slice(0, 30)).filter(Boolean))];
-        if (texts.length > VOTE_MAX_OPTIONS) showToast(`最多 ${VOTE_MAX_OPTIONS} 個選項，後面的沒有加入`);
-        setVoteOptions(texts.slice(0, VOTE_MAX_OPTIONS));
+        setVoteOptions(texts);
     }
     showVoteBulkEdit(!isEditing);
 }
@@ -2175,9 +2172,11 @@ function renderVote() {
     document.getElementById('voteDrawnText').textContent = state.currentDrawnSuperChat ? state.currentDrawnSuperChat.author : state.currentDrawnItem;
     renderVoteStatus();
     let hint = '點選項就能加一票';
-    if (live) hint = status === 'ended' ? '投票已結束' : `在聊天室打 1～${options.length || 1} 投票，每個帳號算第一次`;
+    if (live) hint = status === 'ended' ? '投票已結束' : '在聊天室打選項前面的數字投票，每個帳號只算第一票';
     document.getElementById('voteHint').textContent = hint;
 
+    // 選項多時 OBS 擷取畫面改排兩欄，字才不會縮得太小
+    document.documentElement.classList.toggle('vote-many', options.length > 6);
     document.getElementById('voteOptionList').innerHTML = options.map(({ text, count }, i) => {
         const percent = total ? Math.round(count / total * 100) : 0;
         const isLeader = count > 0 && count === top;
@@ -2185,7 +2184,7 @@ function renderVote() {
         return `<${tag} ${live ? '' : `type="button" onclick="voteByClick(${i})"`} class="relative w-full overflow-hidden rounded-xl bg-white border-2 border-[#132A46] shadow-[2px_2px_0_${isLeader ? '#0284C7' : '#132A46'}] text-left ${live ? '' : 'hover:bg-[#FEF3C7] active:translate-y-0.5 cursor-pointer'}">
             <span class="absolute inset-y-0 left-0 ${isLeader ? 'bg-[#BAE6FD]' : 'bg-[#E2E8F0]/70'}" style="width:${percent}%"></span>
             <span class="relative flex items-center gap-2.5 px-3 py-2.5">
-                <span class="w-6 h-6 rounded-md bg-white border-2 border-[#132A46] flex items-center justify-center text-xs font-black text-[#132A46] shrink-0">${i + 1}</span>
+                <span class="min-w-6 h-6 px-0.5 rounded-md bg-white border-2 border-[#132A46] flex items-center justify-center text-xs font-black text-[#132A46] shrink-0">${i + 1}</span>
                 <span class="flex-1 min-w-0 text-sm font-black text-[#132A46] break-words">${escapeHtml(text)}</span>
                 <span class="shrink-0 text-xs font-black text-[#132A46]">${count} 票 <span class="text-slate-500">(${percent}%)</span></span>
             </span>

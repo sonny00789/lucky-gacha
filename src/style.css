@@ -393,6 +393,15 @@ body {
     overflow: visible;
 }
 
+.obs-view.vote-many #voteModal > div {
+    width: 640px;
+    max-width: none;
+}
+
+.obs-view.vote-many #voteOptionList {
+    grid-template-columns: 1fr 1fr;
+}
+
 .obs-view #revealModal > div,
 .obs-view #voteModal > div {
     flex: none;
