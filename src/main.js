@@ -103,13 +103,13 @@ const state = {
     isRevealOpen: false,
     drawnAt: null,
     extendedIdeas: [],
-    drawnWasRemoved: false,
+    drawnWasRemoved: false, // 抽中的這顆已不在蛋艙
     vote: {
         isOpen: false,
         live: false,
         status: 'idle', // idle | connecting | voting | closing | ended
         isDown: false,
-        isIncomplete: false, // 結束時沒能讀完最後的留言
+        isIncomplete: false, // 有留言沒讀到（斷線、結束時讀不完）
         options: [], // { text, count }
         lastVote: null, // { name, number, text }
         endsAt: null
@@ -175,7 +175,9 @@ function syncObs(fx) {
                 vote: state.vote.isOpen ? state.vote : { isOpen: false }
             }
         };
-        const msg = { ...obsLastState, activeAt: obsActiveAt, fx: obsFx };
+        const msg = { ...obsLastState, activeAt: obsActiveAt, sentAt: Date.now(), fx: obsFx };
+        clearTimeout(voteSyncTimer);
+        voteSyncTimer = null;
         obsSyncQueued = false;
         obsFx = undefined;
         obsLocal.send(msg);
@@ -205,7 +207,7 @@ function onObsOpMessage(msg, via) {
         if (msg.opId === obsSelfId && msg.rev === obsRev) {
             reply?.send({ type: 'pong', room: msg.room, opId: obsSelfId, rev: obsRev, activeAt: obsActiveAt });
         } else if (obsLastState) {
-            reply?.send({ ...obsLastState, activeAt: obsActiveAt });
+            reply?.send({ ...obsLastState, activeAt: obsActiveAt, sentAt: Date.now() });
         }
     } else if (msg.type === 'bye') {
         // 正常關閉或切換場景，不算異常斷線
@@ -354,7 +356,7 @@ function initObsView() {
     const fitReveal = () => {
         const maxWidth = machine.offsetWidth * Number(machine.parentElement.style.scale) * 0.96;
         if (revealCard.offsetHeight > 0) revealCard.style.scale = getCardScale(revealCard, maxWidth);
-        if (voteCard.offsetHeight === 0) return;
+        if (!state.vote.isOpen || voteCard.offsetHeight === 0) return;
         // 選項超過 6 個時，一欄（不超出機台）和兩欄（可用整個畫面寬）哪個字大就用哪個；差不到一成時維持原樣，投票中才不會跳來跳去
         const wasTwoColumns = voteCard.classList.contains('two-columns');
         voteCard.classList.remove('two-columns');
@@ -387,9 +389,15 @@ function initObsView() {
         : '還沒連到操作頁：請在扭蛋機網頁按上方的「OBS」，重新複製擷取網址');
 
     const applyState = (data) => {
-        const { ytLive, ...snapshot } = data.snapshot;
+        const { ytLive, vote = { isOpen: false }, ...snapshot } = data.snapshot;
         const { isRevealOpen: wasOpen, isCapsuleOpened: wasCracked, drawnAt, extendedIdeas } = state;
-        Object.assign(state, snapshot);
+        Object.assign(state, snapshot, { vote });
+        // 兩台電腦的時鐘可能不同，截止時間換成這台的時間
+        if (vote.endsAt && data.sentAt) vote.endsAt += Date.now() - data.sentAt;
+        if (!vote.isOpen) {
+            toggleVoteModal(false);
+            voteCard.classList.remove('two-columns');
+        }
         state.ytLive.isConnected = ytLive.isConnected;
         applyMachineAppearance();
         renderMarqueeBoard();
@@ -411,8 +419,10 @@ function initObsView() {
         } else if (wasOpen) {
             hideRevealModal();
         }
-        if (state.vote.isOpen) renderVote();
-        toggleVoteModal(state.vote.isOpen);
+        if (vote.isOpen) {
+            renderVote();
+            toggleVoteModal(true);
+        }
         fitMachine();
     };
 
@@ -1196,6 +1206,7 @@ function resetYtModeData() {
     if (state.ytLive.isConnected || state.ytLive.countdownTimer) stopYtLivePolling();
     setNotice('live', false); setNotice('currency', false); rememberLive(null);
     state.ytPool = []; state.ytHistory = []; state.currentDrawnSuperChat = null;
+    forgetSponsorVoteKey();
     state.ytLive.isExpired = false; state.ytLive.endTime = null;
     state.ytConfig = {
         videoUrlOrId: '', apiKey: '', currency: 'TWD', minAmount: 0,
@@ -1426,12 +1437,12 @@ let currentHistoryEntry = null;
 function crackOpenCapsule() {
     if (state.isCapsuleOpened) return;
     state.isCapsuleOpened = true;
-    state.drawnWasRemoved = false;
+    state.drawnWasRemoved = true;
     if (state.currentDrawnItem) {
         const nowStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
         if (state.currentDrawnSuperChat) {
             const scIdx = state.ytPool.findIndex((item) => item.id === state.currentDrawnSuperChat.id);
-            if (scIdx !== -1) { state.ytPool.splice(scIdx, 1); state.drawnWasRemoved = true; }
+            if (scIdx !== -1) state.ytPool.splice(scIdx, 1);
             state.ytHistory.unshift({
                 id: state.currentDrawnSuperChat.id,
                 author: state.currentDrawnSuperChat.author,
@@ -1444,7 +1455,9 @@ function crackOpenCapsule() {
             if (state.removeAfterDraw) {
                 let poolIdx = state.currentDrawnIndex;
                 if (poolIdx < 0 || state.availablePool[poolIdx] !== state.currentDrawnItem) poolIdx = state.availablePool.indexOf(state.currentDrawnItem);
-                if (poolIdx !== -1) { state.availablePool.splice(poolIdx, 1); state.drawnWasRemoved = true; }
+                if (poolIdx !== -1) state.availablePool.splice(poolIdx, 1);
+            } else {
+                state.drawnWasRemoved = !state.availablePool.includes(state.currentDrawnItem);
             }
             state.history.unshift({ text: state.currentDrawnItem, time: nowStr });
             if (state.history.length > MAX_HISTORY) state.history.pop();
@@ -1530,8 +1543,15 @@ function updatePutBackButton() {
 function putBackAndRespin() {
     if (!state.isRevealOpen || !state.isCapsuleOpened || !hasOtherCapsules()) return;
     if (state.drawnWasRemoved) {
-        if (state.currentDrawnSuperChat) state.ytPool.push(state.currentDrawnSuperChat);
-        else state.availablePool.push(state.currentDrawnItem);
+        const sc = state.currentDrawnSuperChat;
+        if (sc) {
+            // 不允許重複入蛋時，這位觀眾若已有新的一顆，就維持一顆
+            const isDuplicate = state.ytConfig.allowDuplicateUser !== true && state.ytPool.some((i) => i.author === sc.author);
+            if (!isDuplicate) state.ytPool.push(sc);
+        } else {
+            state.availablePool.push(state.currentDrawnItem);
+            if (!state.allItems.includes(state.currentDrawnItem)) state.allItems.push(state.currentDrawnItem);
+        }
         state.drawnWasRemoved = false;
         syncItemColors();
     }
@@ -1869,19 +1889,24 @@ function downloadCurrentScreenshot() {
 // --- 開放討論・二次選擇：每次打開都是新的一場，票數與投過票的名單從零開始 ---
 const VOTE_CONFIG_KEY = 'gacha_vote_config';
 const VOTE_API_KEY_SESSION = 'gacha_vote_yt_key_session';
-const VOTE_DRAIN_TIMEOUT_MS = 6000;
+const VOTE_DRAIN_TIMEOUT_MS = 15000;
+const VOTE_CLOCK_TIMEOUT_MS = 2000;
+const VOTE_CLOCK_ERROR_MS = 500; // 校時約有半秒誤差，開頭放寬，免得漏掉剛開始就投的票
 const VOTE_MAX_TIED_NAMES = 3;
 
 const voteConfig = {
-    live: false, platform: 'youtube', youtubeUrl: '', twitchChannel: '', seconds: 0,
+    live: false, platform: null, youtubeUrl: '', twitchChannel: '', seconds: 0,
     options: ['就決定是它', '換一個', '再想想'],
     apiKey: ''
 };
 const voters = new Set();
+const votePrefilled = {}; // 上次從直播贊助帶入的值
+let votePlatform = 'youtube';
 let voteChat = null;
 let voteTicker = null;
+let voteStartedAt = null;
 let voteCutoff = null; // 按下結束或倒數到的時間
-let voteClockOffset = 0; // 伺服器時間減這台電腦的時間
+let voteClockOffset = null; // 伺服器時間減這台電腦的時間，量不到時是 null
 let voteRenderQueued = false;
 let voteSyncTimer = null;
 
@@ -1891,10 +1916,10 @@ function loadVoteConfig() {
     try {
         const { live, platform, youtubeUrl, twitchChannel, seconds, options } = JSON.parse(localStorage.getItem(VOTE_CONFIG_KEY)) || {};
         voteConfig.live = live === true;
-        if (platform === 'twitch') voteConfig.platform = platform;
+        voteConfig.platform = ['youtube', 'twitch'].includes(platform) ? platform : null;
         if (typeof youtubeUrl === 'string') voteConfig.youtubeUrl = youtubeUrl;
         if (typeof twitchChannel === 'string') voteConfig.twitchChannel = twitchChannel;
-        if ([30, 60, 180].includes(seconds)) voteConfig.seconds = seconds;
+        voteConfig.seconds = [30, 60, 180].includes(seconds) ? seconds : 0;
         if (Array.isArray(options)) voteConfig.options = options.filter((t) => typeof t === 'string');
     } catch {}
     try { voteConfig.apiKey = sessionStorage.getItem(VOTE_API_KEY_SESSION) || ''; } catch {}
@@ -1910,6 +1935,15 @@ function saveVoteConfig() {
     } catch {}
 }
 
+// 切回自訂模式會清掉直播贊助的設定，投票從那裡帶入的金鑰也一起清
+function forgetSponsorVoteKey() {
+    loadVoteConfig();
+    if (!voteConfig.apiKey || voteConfig.apiKey !== state.ytConfig.apiKey) return;
+    voteConfig.apiKey = '';
+    delete votePrefilled.apiKey;
+    saveVoteConfig();
+}
+
 function saveVoteInputs() {
     voteConfig.youtubeUrl = document.getElementById('voteYoutubeInput').value.trim();
     voteConfig.apiKey = document.getElementById('voteApiKeyInput').value.trim();
@@ -1920,12 +1954,18 @@ function saveVoteInputs() {
 function openVoteModal() {
     if (!state.isRevealOpen || !state.isCapsuleOpened || state.vote.isOpen) return;
     loadVoteConfig();
-    // 直播贊助正連著同一場直播時，直接帶入，不用再貼一次
+    // 直播贊助連著直播時直接帶入，不用再貼一次；使用者在投票視窗改過的不蓋掉
     const { activePlatform } = state.ytLive;
-    if (activePlatform === 'youtube' || !voteConfig.youtubeUrl) voteConfig.youtubeUrl = state.ytConfig.videoUrlOrId || voteConfig.youtubeUrl;
-    if (activePlatform === 'youtube' || !voteConfig.apiKey) voteConfig.apiKey = state.ytConfig.apiKey || voteConfig.apiKey;
-    if (activePlatform === 'twitch' || !voteConfig.twitchChannel) voteConfig.twitchChannel = state.ytConfig.twitchChannel || voteConfig.twitchChannel;
-    if (activePlatform === 'youtube' || activePlatform === 'twitch') voteConfig.platform = activePlatform;
+    const prefill = (field, sponsorValue, platform) => {
+        const isNew = activePlatform === platform && votePrefilled[field] !== sponsorValue;
+        if (!sponsorValue || (voteConfig[field] && !isNew)) return;
+        voteConfig[field] = sponsorValue;
+        votePrefilled[field] = sponsorValue;
+    };
+    prefill('youtubeUrl', state.ytConfig.videoUrlOrId, 'youtube');
+    prefill('apiKey', state.ytConfig.apiKey, 'youtube');
+    prefill('twitchChannel', state.ytConfig.twitchChannel, 'twitch');
+    votePlatform = voteConfig.platform || (activePlatform === 'twitch' ? 'twitch' : 'youtube');
 
     document.getElementById('voteYoutubeInput').value = voteConfig.youtubeUrl;
     document.getElementById('voteApiKeyInput').value = voteConfig.apiKey;
@@ -1938,7 +1978,15 @@ function openVoteModal() {
     clearVotes();
     renderVote();
     toggleVoteModal(true);
+    setVoteBackgroundInert(true);
+    document.getElementById('voteModal').firstElementChild.focus({ preventScroll: true });
     syncObs();
+}
+
+// 投票開著時，鍵盤不能操作到底下的開蛋結果和機台
+function setVoteBackgroundInert(inert) {
+    document.getElementById('revealModal').inert = inert;
+    document.querySelector('main').inert = inert;
 }
 
 function toggleVoteModal(open) {
@@ -1953,6 +2001,8 @@ function closeVoteModal() {
     state.vote.isOpen = false;
     clearVotes();
     toggleVoteModal(false);
+    setVoteBackgroundInert(false);
+    document.getElementById('openVoteBtn').focus({ preventScroll: true });
     syncObs();
 }
 
@@ -1971,6 +2021,7 @@ function disconnectVoteChat() {
 function clearVotes() {
     voters.clear();
     state.vote.options.forEach((option) => { option.count = 0; });
+    voteStartedAt = null;
     voteCutoff = null;
     Object.assign(state.vote, { status: 'idle', isDown: false, isIncomplete: false, lastVote: null, endsAt: null });
 }
@@ -1993,7 +2044,7 @@ function setVoteLive(live) {
     syncObs();
 }
 
-function setVotePlatform(platform) { voteConfig.platform = platform; saveVoteConfig(); renderVote(); }
+function setVotePlatform(platform) { votePlatform = platform; voteConfig.platform = platform; saveVoteConfig(); renderVote(); }
 function setVoteDuration(seconds) { voteConfig.seconds = seconds; saveVoteConfig(); renderVote(); }
 
 function handleVoteMainAction() {
@@ -2006,7 +2057,7 @@ function handleVoteMainAction() {
 async function measureVoteClock() {
     try {
         const sentAt = Date.now();
-        const res = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+        const res = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(VOTE_CLOCK_TIMEOUT_MS) });
         const serverAt = Date.parse(res.headers.get('date')) + 500; // 標頭只精確到秒，取中間值
         const offset = serverAt - (sentAt + Date.now()) / 2;
         if (Number.isFinite(offset)) voteClockOffset = offset;
@@ -2014,7 +2065,8 @@ async function measureVoteClock() {
 }
 
 function startLiveVote() {
-    const useTwitch = voteConfig.platform === 'twitch';
+    if (!document.getElementById('voteBulkInput').classList.contains('hidden')) toggleVoteBulkEdit(); // 套用還沒按「套用」的編輯
+    const useTwitch = votePlatform === 'twitch';
     const target = useTwitch ? extractTwitchChannel(voteConfig.twitchChannel) : extractYoutubeVideoId(voteConfig.youtubeUrl);
     if (state.vote.options.length < 2) { showToast('至少要有 2 個選項才能開始投票'); return; }
     if (!target) { showToast(useTwitch ? '請先貼上正確的 Twitch 頻道網址' : '請先貼上正確的 YouTube 直播網址'); return; }
@@ -2022,16 +2074,18 @@ function startLiveVote() {
 
     disconnectVoteChat();
     clearVotes();
-    showVoteBulkEdit(false);
-    measureVoteClock();
+    const clockReady = measureVoteClock();
     state.vote.status = 'connecting';
     const handlers = {
-        onReady() {
+        async onReady() {
             state.vote.isDown = false;
-            // 連上聊天室才開始計時，斷線重連時不重新計時
+            if (state.vote.status === 'connecting') await clockReady;
+            if (voteChat !== chat) return;
+            // 連上聊天室、校正好時鐘才開始計時；斷線重連時不重新計時
             if (state.vote.status === 'connecting') {
                 state.vote.status = 'voting';
-                state.vote.endsAt = voteConfig.seconds ? Date.now() + voteConfig.seconds * 1000 : null;
+                voteStartedAt = Date.now();
+                state.vote.endsAt = voteConfig.seconds ? voteStartedAt + voteConfig.seconds * 1000 : null;
                 voteTicker = setInterval(() => {
                     if (state.vote.endsAt && Date.now() >= state.vote.endsAt) endLiveVote();
                     else renderVoteStatus();
@@ -2046,13 +2100,14 @@ function startLiveVote() {
             // 連線中途失效時保留已經收到的票
             const wasVoting = state.vote.status !== 'connecting';
             disconnectVoteChat();
-            Object.assign(state.vote, { status: wasVoting ? 'ended' : 'idle', isDown: false, endsAt: null });
+            Object.assign(state.vote, { status: wasVoting ? 'ended' : 'idle', isDown: false, isIncomplete: wasVoting, endsAt: null });
             renderVote();
             syncObs();
             showToast(message);
         }
     };
-    voteChat = useTwitch ? openTwitchChat(target, handlers) : openYoutubeChat(target, voteConfig.apiKey, handlers);
+    const chat = useTwitch ? openTwitchChat(target, handlers) : openYoutubeChat(target, voteConfig.apiKey, handlers);
+    voteChat = chat;
     renderVote();
     syncObs();
 }
@@ -2064,21 +2119,26 @@ async function endLiveVote() {
     voteCutoff = Math.min(Date.now(), state.vote.endsAt || Infinity);
     state.vote.status = 'closing';
     renderVote();
-    const isComplete = await Promise.race([chat.drain(), new Promise((resolve) => setTimeout(resolve, VOTE_DRAIN_TIMEOUT_MS, false))]);
+    syncObs();
+    const serverCutoff = voteClockOffset === null ? null : voteCutoff + voteClockOffset;
+    const isComplete = await Promise.race([chat.drain(serverCutoff), new Promise((resolve) => setTimeout(resolve, VOTE_DRAIN_TIMEOUT_MS, false))]);
     if (voteChat !== chat) return;
     disconnectVoteChat();
     Object.assign(state.vote, { status: 'ended', isDown: false, isIncomplete: !isComplete, endsAt: null });
     renderVote();
     syncObs();
-    if (!isComplete) showToast('聊天室連線不穩，最後幾秒的票可能沒有算到');
+    if (!isComplete) showToast('聊天室連線不穩，可能有些票沒有算到');
 }
 
 function receiveChatVote({ userId, name, text, at }) {
     const { vote } = state;
     if (vote.status !== 'voting' && vote.status !== 'closing') return;
-    // 截止後才送出的留言不算；截止前送出、晚一點才讀到的照算
-    const cutoff = voteCutoff ?? vote.endsAt;
-    if (cutoff && at > cutoff + voteClockOffset) return;
+    // 開始前、截止後才送出的留言不算；截止前送出、晚一點才讀到的照算
+    if (voteClockOffset !== null) {
+        const localAt = at - voteClockOffset;
+        const cutoff = voteCutoff ?? vote.endsAt;
+        if (localAt < voteStartedAt - VOTE_CLOCK_ERROR_MS || (cutoff && localAt > cutoff)) return;
+    }
     const number = parseVoteNumber(text);
     const option = vote.options[number - 1];
     if (!option || voters.has(userId)) return;
@@ -2163,7 +2223,7 @@ function renderVoteStatus() {
     if (live) {
         if (status === 'connecting') { text = '正在連線聊天室…'; dot = 'bg-[#F59E0B] animate-pulse'; }
         else if (status === 'closing') { text = '正在結算最後的票…'; dot = 'bg-[#F59E0B] animate-pulse'; }
-        else if (status === 'ended') { text = `投票結束・共 ${total} 票${isIncomplete ? '（最後幾秒可能漏票）' : ''}`; dot = 'bg-[#0284C7]'; }
+        else if (status === 'ended') { text = `投票結束・共 ${total} 票${isIncomplete ? '（可能有漏票）' : ''}`; dot = 'bg-[#0284C7]'; }
         else if (status === 'voting') {
             const left = endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : 0;
             text = `${isDown ? '聊天室重新連線中' : '投票中'}${endsAt ? `・剩 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}・${total} 票`;
@@ -2196,10 +2256,10 @@ function renderVote() {
             <span class="relative flex items-center gap-2.5 px-3 py-2.5">
                 <span class="min-w-6 h-6 px-0.5 rounded-md bg-white border-2 border-[#132A46] flex items-center justify-center text-xs font-black text-[#132A46] shrink-0">${i + 1}</span>
                 <span class="flex-1 min-w-0 text-sm font-black text-[#132A46] break-words">${escapeHtml(text)}</span>
-                <span class="shrink-0 text-xs font-black text-[#132A46]">${count} 票 <span class="text-slate-500">(${percent}%)</span></span>
+                <span class="shrink-0 text-xs font-black text-[#132A46]">${Number(count)} 票 <span class="text-slate-500">(${percent}%)</span></span>
             </span>
         </${tag}>`;
-    }).join('') || '<div class="py-4 text-center text-xs font-bold text-slate-400 rounded-xl border border-dashed border-slate-300">還沒有選項，請在下方新增</div>';
+    }).join('') || `<div class="py-4 text-center text-xs font-bold text-slate-400 rounded-xl border border-dashed border-slate-300">還沒有選項${isObsView ? '' : '，請在下方新增'}</div>`;
 
     const lastLine = document.getElementById('voteLastLine');
     lastLine.classList.toggle('hidden', !lastVote);
@@ -2222,7 +2282,7 @@ function renderVote() {
     document.getElementById('voteResetBtn').classList.toggle('invisible', total === 0);
     ['youtube', 'twitch'].forEach((platform) => {
         const name = platform === 'youtube' ? 'Youtube' : 'Twitch';
-        const active = voteConfig.platform === platform;
+        const active = votePlatform === platform;
         const tab = document.getElementById(`voteTab${name}`);
         tab.setAttribute('aria-pressed', String(active));
         tab.classList.toggle('bg-[#132A46]', active);
@@ -3436,11 +3496,11 @@ if (!isObsView) document.addEventListener('keydown', (e) => {
         if (tutorialOpen) { if (!isTutorialRequired) finishTutorial(); return; }
         if (screenshotOpen) { closeScreenshotPreviewModal(); return; }
         if (confirmOpen) { closeConfirmModal(); return; }
-        if (marqueeOpen) closeMarqueeModal();
-        if (settingsOpen) closeSettingsModal();
-        if (historyOpen) closeHistoryModal();
-        if (ytConfigOpen) closeYtConfigModal();
-        if (ytPoolOpen) closeYtPoolModal();
+        if (marqueeOpen) { closeMarqueeModal(); return; }
+        if (settingsOpen) { closeSettingsModal(); return; }
+        if (historyOpen) { closeHistoryModal(); return; }
+        if (ytConfigOpen) { closeYtConfigModal(); return; }
+        if (ytPoolOpen) { closeYtPoolModal(); return; }
         if (voteOpen) { requestCloseVoteModal(); return; }
         if (revealOpen) closeRevealModal();
         return;
