@@ -684,7 +684,8 @@
                 <button onclick="closeRevealModal()" class="obs-hide w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
             </div>
 
-            <div id="capsuleStage" onclick="if (!window.__gachaState?.isCapsuleOpened) crackOpenCapsule()" class="capsule-stage-bg relative min-h-[250px] p-5 flex flex-col items-center justify-center overflow-hidden cursor-pointer">
+            <div class="capsule-stage-bg shrink-0">
+            <div id="capsuleStage" onclick="if (!window.__gachaState?.isCapsuleOpened) crackOpenCapsule()" class="relative min-h-[250px] p-5 flex flex-col items-center justify-center overflow-hidden cursor-pointer">
                 <div id="interactiveCapsule" class="relative w-[144px] h-[144px] cursor-pointer animate-float-capsule select-none z-10 drop-shadow-[0_14px_22px_rgba(19,42,70,0.26)]">
                     <div id="capsuleTopHalf" class="pointer-events-none absolute inset-x-0 top-0 h-[72px] rounded-t-full bg-gradient-to-b from-white via-slate-50/95 to-blue-100/85 border-b-[1.5px] border-slate-400/35 shadow-[inset_0_6px_12px_rgba(255,255,255,0.98),inset_0_0_0_1px_rgba(255,255,255,0.6),0_1px_0_rgba(255,255,255,0.85)] transition-all duration-500 ease-out flex items-center justify-center">
                         <div class="w-12 h-4 rounded-full bg-white/95 -rotate-24 -translate-x-5 -translate-y-2.5 blur-[0.3px]"></div>
@@ -708,6 +709,23 @@
                         <span id="drawnTimestamp">12:00:00</span>
                     </div>
                 </div>
+            </div>
+
+            <!-- 卡片下方的操作：開放討論、延伸內容（自訂）／截圖留存（直播贊助） -->
+            <div id="revealSecondaryActions" class="obs-hide hidden items-center justify-center gap-2.5 px-4 pb-4">
+                <button type="button" onclick="openVoteModal()" class="py-2 px-4 rounded-full bg-[#FEF3C7] hover:bg-[#FDE68A] active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.18)] transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                    <svg class="w-4 h-4 text-[#D97706] shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                    </svg>
+                    開放討論
+                </button>
+                <button type="button" id="extendContentBtn" onclick="handleRevealSecondaryAction()" class="py-2 px-4 rounded-full bg-white hover:bg-[#FDE68A] active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.18)] transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                    <svg id="extendBtnIcon" class="w-4 h-4 text-[#0284C7] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2L12 1Z"/>
+                    </svg>
+                    <span id="extendBtnText">延伸內容</span>
+                </button>
+            </div>
             </div>
 
             <div id="extendedContentPanel" class="hidden px-4 py-3 bg-[#FAF4EA] border-t-2 border-[#132A46] max-h-[260px] overflow-y-auto">
@@ -783,16 +801,112 @@
                     點擊扭蛋打開驚喜
                 </button>
                 <div id="revealActions" class="hidden items-center gap-2.5">
-                    <button type="button" id="extendContentBtn" onclick="handleRevealSecondaryAction()" class="flex-1 py-2.5 px-3 rounded-xl bg-[#FAF4EA] hover:bg-[#FDE68A] active:translate-y-0.5 text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.18)] transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                        <svg id="extendBtnIcon" class="w-4 h-4 text-[#0284C7] shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2L12 1Z"/>
+                    <button type="button" id="putBackBtn" onclick="putBackAndRespin()" class="flex-1 py-2.5 px-3 rounded-xl bg-[#F1F5F9] hover:bg-[#FDE68A] active:translate-y-0.5 disabled:opacity-45 disabled:pointer-events-none text-[#132A46] font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.18)] transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                        <svg class="w-4 h-4 text-[#0284C7] shrink-0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
                         </svg>
-                        <span id="extendBtnText">延伸內容</span>
+                        放回重轉
                     </button>
                     <button type="button" onclick="closeRevealModal()" class="flex-1 py-2.5 px-3 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer">
                         繼續扭蛋
                     </button>
                 </div>
+                <p id="putBackHint" class="hidden mt-2 text-center text-[11px] font-bold text-slate-500">蛋艙只剩這一顆，放回重轉也會是同樣結果。</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 1.5：開放討論・二次選擇（點擊投票／聊天室投票） -->
+    <div id="voteModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-[#132A46]/60 backdrop-blur-xs">
+        <div class="bg-white w-full max-w-[430px] rounded-[22px] shadow-[6px_6px_0px_#132A46] flex flex-col max-h-[92dvh] border-[2.5px] border-[#132A46] overflow-hidden">
+            <div class="bg-[#132A46] text-white border-b-[2.5px] border-[#132A46] px-4 py-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#FDE68A]"></span>
+                    <span class="text-xs font-black tracking-wide">開放討論・二次選擇</span>
+                </div>
+                <button type="button" onclick="requestCloseVoteModal()" aria-label="關閉開放討論" class="obs-hide w-6 h-6 bg-[#D8B480] text-[#132A46] border border-white flex items-center justify-center text-xs font-black leading-none hover:bg-white cursor-pointer">×</button>
+            </div>
+
+            <div class="vote-body p-4 bg-[#FAF7F0] flex-1 min-h-0 overflow-y-auto space-y-3">
+                <div class="flex items-start gap-2.5">
+                    <span class="w-9 h-9 rounded-full bg-[#0284C7] border-2 border-[#132A46] flex items-center justify-center shrink-0 text-white">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/></svg>
+                    </span>
+                    <div class="min-w-0 bg-white rounded-2xl border-2 border-[#132A46] shadow-[3px_3px_0_#132A46] px-3 py-2">
+                        <div class="text-[10px] font-black text-[#0284C7]">扭蛋機小助手</div>
+                        <div class="text-sm font-black text-[#132A46] leading-snug break-words">轉出了「<span id="voteDrawnText" class="text-[#DC2626]"></span>」！<br>大家覺得要怎麼決定呢？</div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl border-2 border-[#132A46] shadow-[2px_2px_0_#132A46] px-3 py-2 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="voteStatusDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+                        <span id="voteStatusText" role="status" class="text-xs font-black text-[#132A46]"></span>
+                    </div>
+                    <label id="voteLiveSwitch" class="obs-hide shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FAF4EA] border border-[#132A46] text-[11px] font-black text-[#132A46] cursor-pointer select-none">
+                        串接直播
+                        <input id="voteLiveCheckbox" type="checkbox" onchange="setVoteLive(this.checked)" class="sr-only peer">
+                        <span class="relative w-8 h-[18px] rounded-full bg-slate-300 peer-checked:bg-[#0284C7] peer-focus-visible:ring-2 peer-focus-visible:ring-[#0284C7] transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[14px] after:h-[14px] after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-[14px]"></span>
+                    </label>
+                </div>
+
+                <!-- 直播設定：投票進行中收起 -->
+                <div id="voteLiveSettings" class="obs-hide hidden rounded-xl border-2 border-[#132A46] bg-[#E0F2FE]/50 p-3 space-y-2">
+                    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white border-2 border-[#132A46]" role="group" aria-label="選擇直播平台">
+                        <button type="button" id="voteTabYoutube" onclick="setVotePlatform('youtube')" class="py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer">YouTube</button>
+                        <button type="button" id="voteTabTwitch" onclick="setVotePlatform('twitch')" class="py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer">Twitch</button>
+                    </div>
+                    <div id="votePanelYoutube" class="space-y-2">
+                        <label class="block text-[11px] font-black text-[#132A46]">YouTube 直播網址
+                            <input id="voteYoutubeInput" type="text" autocomplete="off" oninput="saveVoteInputs()" placeholder="https://www.youtube.com/watch?v=..." class="mt-1 w-full px-3 py-2 rounded-xl bg-white border-2 border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                        </label>
+                        <label class="block text-[11px] font-black text-[#132A46]">YouTube API 金鑰（只留在這頁，關掉就不見）
+                            <input id="voteApiKeyInput" type="password" autocomplete="off" oninput="saveVoteInputs()" placeholder="和直播贊助用同一把就可以" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border-2 border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                        </label>
+                        <p class="text-[10px] font-bold text-slate-500">還沒有金鑰？到 <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer" class="text-[#0284C7] underline">Google Cloud ↗</a> 免費申請，票數約 5 秒更新一次。</p>
+                    </div>
+                    <label id="votePanelTwitch" class="block text-[11px] font-black text-[#132A46]">Twitch 頻道網址
+                        <input id="voteTwitchInput" type="text" autocomplete="off" oninput="saveVoteInputs()" placeholder="https://www.twitch.tv/你的頻道" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border-2 border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                    </label>
+                    <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="投票時間">
+                        <span class="text-[11px] font-black text-[#132A46]">投票時間</span>
+                        <button type="button" data-vote-seconds="0" onclick="setVoteDuration(0)" class="px-2 py-0.5 rounded-md border border-[#132A46] text-[10px] font-black cursor-pointer">手動結束</button>
+                        <button type="button" data-vote-seconds="30" onclick="setVoteDuration(30)" class="px-2 py-0.5 rounded-md border border-[#132A46] text-[10px] font-black cursor-pointer">30 秒</button>
+                        <button type="button" data-vote-seconds="60" onclick="setVoteDuration(60)" class="px-2 py-0.5 rounded-md border border-[#132A46] text-[10px] font-black cursor-pointer">1 分鐘</button>
+                        <button type="button" data-vote-seconds="180" onclick="setVoteDuration(180)" class="px-2 py-0.5 rounded-md border border-[#132A46] text-[10px] font-black cursor-pointer">3 分鐘</button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-3 text-[11px] font-black text-slate-500">
+                    <button type="button" id="voteResetBtn" onclick="resetVotes()" class="obs-hide shrink-0 underline hover:text-[#132A46] cursor-pointer">歸零重投</button>
+                    <span id="voteHint" class="text-right"></span>
+                </div>
+
+                <div id="voteOptionList" class="space-y-2.5"></div>
+                <div id="voteLastLine" class="hidden px-3 py-2 rounded-xl bg-[#E0F2FE] border border-[#132A46] text-xs font-black text-[#132A46] truncate"></div>
+                <div id="voteLeader" class="px-3 py-2.5 rounded-xl bg-[#FEF3C7] border-2 border-[#132A46] text-center text-sm font-black text-[#132A46] break-words"></div>
+
+                <!-- 選項編輯：投票進行中收起，避免編號跑掉 -->
+                <div id="voteEditor" class="obs-hide pt-3 border-t border-dashed border-slate-300 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-black text-[#132A46]">自訂討論選項</span>
+                        <div class="flex items-center gap-2 text-[11px] font-black">
+                            <span id="voteOptionCount" class="text-slate-500"></span>
+                            <button type="button" onclick="clearVoteOptions()" class="text-[#DC2626] hover:underline cursor-pointer">清空</button>
+                            <button type="button" id="voteBulkBtn" onclick="toggleVoteBulkEdit()" class="px-2 py-0.5 rounded-md bg-white hover:bg-[#FDE68A] border border-[#132A46] text-[#132A46] cursor-pointer">批次編輯</button>
+                        </div>
+                    </div>
+                    <form id="voteAddForm" onsubmit="addVoteOption(event)" class="flex items-center gap-2">
+                        <input id="voteOptionInput" type="text" maxlength="30" aria-label="新選項" placeholder="輸入新選項，例如：再想想" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border-2 border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]">
+                        <button type="submit" class="shrink-0 px-4 py-2 rounded-xl bg-[#FDE68A] hover:bg-[#FCD34D] active:translate-y-0.5 border-2 border-[#132A46] text-xs font-black text-[#132A46] cursor-pointer">新增</button>
+                    </form>
+                    <div id="voteOptionChips" class="flex flex-wrap gap-1.5"></div>
+                    <textarea id="voteBulkInput" rows="5" aria-label="批次編輯選項" placeholder="一行一個選項，最多 9 個" class="hidden w-full px-3 py-2 rounded-xl bg-white border-2 border-[#132A46] focus:outline-none text-xs font-bold text-[#132A46]"></textarea>
+                </div>
+            </div>
+
+            <div class="obs-hide p-3.5 sm:px-5 bg-white border-t-2 border-slate-100 shrink-0">
+                <button type="button" id="voteMainBtn" onclick="handleVoteMainAction()" class="w-full py-2.5 px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] active:translate-y-0.5 disabled:opacity-60 disabled:pointer-events-none text-white font-black text-xs sm:text-sm border-2 border-[#132A46] shadow-[0_2px_0_rgba(19,42,70,0.24)] transition-all cursor-pointer"></button>
             </div>
         </div>
     </div>
