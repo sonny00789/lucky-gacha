@@ -1892,6 +1892,7 @@ const VOTE_API_KEY_SESSION = 'gacha_vote_yt_key_session';
 const VOTE_DRAIN_TIMEOUT_MS = 15000;
 const VOTE_CLOCK_TIMEOUT_MS = 2000;
 const VOTE_CLOCK_SAMPLES = 6;
+const VOTE_CLOCK_MARGIN_MS = 100; // 本站和聊天平台的時鐘也可能差一點
 const VOTE_MAX_TIED_NAMES = 3;
 
 const voteConfig = {
@@ -2073,9 +2074,16 @@ async function sampleVoteClock(clock) {
         const res = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(VOTE_CLOCK_TIMEOUT_MS) });
         const receivedAt = Date.now();
         const serverAt = Date.parse(res.headers.get('date')); // 只精確到秒，實際時間在這一秒內
-        const low = Math.max(clock.low, serverAt - receivedAt);
-        const high = Math.min(clock.high, serverAt + 1000 - sentAt);
-        if (low <= high) Object.assign(clock, { low, high, halfTrip: (receivedAt - sentAt) / 2 });
+        if (!serverAt || receivedAt < sentAt) return;
+        const low = serverAt - receivedAt;
+        const high = serverAt + 1000 - sentAt;
+        // 和之前的範圍對不上，代表其中一次不準，用這次的重新開始
+        const isConsistent = low <= clock.high && high >= clock.low;
+        Object.assign(clock, {
+            low: isConsistent ? Math.max(clock.low, low) : low,
+            high: isConsistent ? Math.min(clock.high, high) : high,
+            halfTrip: (receivedAt - sentAt) / 2
+        });
     } catch {}
 }
 
@@ -2093,7 +2101,7 @@ async function refineVoteClock(clock) {
 // 量不到時 isKnown 是 false
 function readVoteClock({ low, high }) {
     const isKnown = Number.isFinite(low) && Number.isFinite(high);
-    return isKnown ? { isKnown, offset: (low + high) / 2, error: (high - low) / 2 } : { isKnown, offset: 0, error: 0 };
+    return isKnown ? { isKnown, offset: (low + high) / 2, error: (high - low) / 2 + VOTE_CLOCK_MARGIN_MS } : { isKnown, offset: 0, error: 0 };
 }
 
 function startLiveVote() {
@@ -2155,6 +2163,7 @@ async function endLiveVote() {
     state.vote.status = 'closing';
     renderVote();
     syncObs();
+    voteClock = { ...voteClock }; // 結算都用這一刻的校時結果，還在量的不再影響
     const { isKnown, offset, error } = readVoteClock(voteClock);
     const isDrained = await Promise.race([chat.drain(voteCutoff + offset + error), new Promise((resolve) => setTimeout(resolve, VOTE_DRAIN_TIMEOUT_MS, false))]);
     if (voteChat !== chat) return;
