@@ -372,18 +372,29 @@ body {
     5%, 94% { opacity: 1; }
 }
 
-.obs-view body > :not(main, #obsWaiting, #obsConnected, #revealModal),
+.obs-view body > :not(main, #obsWaiting, #obsConnected, #revealModal, #voteModal),
 .obs-view .obs-hide {
     display: none;
 }
 
-.obs-view #revealModal {
+.obs-view #revealModal,
+.obs-view #voteModal {
     padding: 0;
     background: transparent;
     backdrop-filter: none;
 }
 
-.obs-view #revealModal > div {
+/* 投票卡片出現時，讓底下的開蛋結果先退場 */
+.obs-view.vote-open #revealModal {
+    visibility: hidden;
+}
+
+.obs-view .vote-body {
+    overflow: visible;
+}
+
+.obs-view #revealModal > div,
+.obs-view #voteModal > div {
     flex: none;
     width: 400px;
     max-height: none;
