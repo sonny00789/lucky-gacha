@@ -393,12 +393,12 @@ body {
     overflow: visible;
 }
 
-.obs-view.vote-many #voteModal > div {
+.obs-view #voteModal > .two-columns {
     width: 640px;
     max-width: none;
 }
 
-.obs-view.vote-many #voteOptionList {
+.obs-view .two-columns #voteOptionList {
     grid-template-columns: 1fr 1fr;
 }
 

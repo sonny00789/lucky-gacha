@@ -8,9 +8,14 @@ const YT_MIN_POLL_MS = 3500;
 const YT_DRAIN_RETRY_MS = 1000;
 const YT_API = 'https://www.googleapis.com/youtube/v3';
 
-// 整則留言只有數字才算票：1、#1、１、1️⃣。看不見的字元（Twitch 外掛用來重複發言）先去掉
+// 整則留言只有數字才算票：1、#1、１、1️⃣、🔟。看不見的字元（Twitch 外掛用來重複發言）先去掉。
+// 不用 NFKC 正規化，否則「1²」會變成 12
 export function parseVoteNumber(text) {
-    const clean = String(text ?? '').normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFE0F\uFEFF\u20E3\u{E0000}-\u{E007F}]/gu, '').trim();
+    const clean = String(text ?? '')
+        .replace(/[\u200B-\u200D\u2060\uFE0F\uFEFF\u20E3\u{E0000}-\u{E007F}]/gu, '')
+        .replace(/[０-９＃]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace('🔟', '10')
+        .trim();
     const match = clean.match(/^#?\s*0*([1-9]\d*)$/);
     return match ? Number(match[1]) : 0;
 }

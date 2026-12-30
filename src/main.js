@@ -172,7 +172,7 @@ function syncObs(fx) {
                 currentDrawnSuperChat: obsSuperChat,
                 currentCapsuleColor: { gradient: currentCapsuleColor.gradient },
                 ytLive: { isConnected: Boolean(ytLive.isConnected) },
-                vote: state.vote
+                vote: state.vote.isOpen ? state.vote : { isOpen: false }
             }
         };
         const msg = { ...obsLastState, activeAt: obsActiveAt, fx: obsFx };
@@ -345,17 +345,26 @@ function initObsView() {
     const voteCard = voteModal.firstElementChild;
     revealModal.inert = true;
     voteModal.inert = true;
-    const fitCard = (card) => {
-        if (card.offsetHeight === 0) return;
-        const machineWidth = machine.offsetWidth * Number(machine.parentElement.style.scale);
-        // Keep the card's 6px shadow inside the viewport, too.
-        card.style.scale = Math.min(
-            machineWidth * 0.96 / card.offsetWidth,
-            innerWidth / (card.offsetWidth + 12),
-            innerHeight / (card.offsetHeight + 12)
-        );
+    // Keep the card's 6px shadow inside the viewport, too.
+    const getCardScale = (card, maxWidth) => Math.min(
+        maxWidth / card.offsetWidth,
+        innerWidth / (card.offsetWidth + 12),
+        innerHeight / (card.offsetHeight + 12)
+    );
+    const fitReveal = () => {
+        const maxWidth = machine.offsetWidth * Number(machine.parentElement.style.scale) * 0.96;
+        if (revealCard.offsetHeight > 0) revealCard.style.scale = getCardScale(revealCard, maxWidth);
+        if (voteCard.offsetHeight === 0) return;
+        // 選項超過 6 個時，一欄（不超出機台）和兩欄（可用整個畫面寬）哪個字大就用哪個；差不到一成時維持原樣，投票中才不會跳來跳去
+        const wasTwoColumns = voteCard.classList.contains('two-columns');
+        voteCard.classList.remove('two-columns');
+        const oneColumn = getCardScale(voteCard, maxWidth);
+        voteCard.classList.add('two-columns');
+        const twoColumns = getCardScale(voteCard, innerWidth);
+        const useTwoColumns = state.vote.options.length > 6 && twoColumns > oneColumn * (wasTwoColumns ? 0.9 : 1.1);
+        voteCard.classList.toggle('two-columns', useTwoColumns);
+        voteCard.style.scale = useTwoColumns ? twoColumns : oneColumn;
     };
-    const fitReveal = () => { fitCard(revealCard); fitCard(voteCard); };
     const fitMachine = () => {
         const scale = 0.88 * Math.min(innerWidth / machine.offsetWidth, innerHeight / machine.offsetHeight);
         machine.parentElement.style.scale = scale;
@@ -1861,6 +1870,7 @@ function downloadCurrentScreenshot() {
 const VOTE_CONFIG_KEY = 'gacha_vote_config';
 const VOTE_API_KEY_SESSION = 'gacha_vote_yt_key_session';
 const VOTE_DRAIN_TIMEOUT_MS = 6000;
+const VOTE_MAX_TIED_NAMES = 3;
 
 const voteConfig = {
     live: false, platform: 'youtube', youtubeUrl: '', twitchChannel: '', seconds: 0,
@@ -1894,6 +1904,8 @@ function saveVoteConfig() {
     const { apiKey, ...safeConfig } = voteConfig;
     try {
         localStorage.setItem(VOTE_CONFIG_KEY, JSON.stringify(safeConfig));
+    } catch {}
+    try {
         sessionStorage.setItem(VOTE_API_KEY_SESSION, apiKey);
     } catch {}
 }
@@ -2166,7 +2178,7 @@ function renderVote() {
     const { live, status, options, lastVote } = state.vote;
     const running = isVoteRunning();
     const total = options.reduce((sum, option) => sum + option.count, 0);
-    const top = Math.max(0, ...options.map((option) => option.count));
+    const top = options.reduce((max, option) => Math.max(max, option.count), 0);
     const leaders = top > 0 ? options.filter((option) => option.count === top) : [];
 
     document.getElementById('voteDrawnText').textContent = state.currentDrawnSuperChat ? state.currentDrawnSuperChat.author : state.currentDrawnItem;
@@ -2175,8 +2187,6 @@ function renderVote() {
     if (live) hint = status === 'ended' ? '投票已結束' : '在聊天室打選項前面的數字投票，每個帳號只算第一票';
     document.getElementById('voteHint').textContent = hint;
 
-    // 選項多時 OBS 擷取畫面改排兩欄，字才不會縮得太小
-    document.documentElement.classList.toggle('vote-many', options.length > 6);
     document.getElementById('voteOptionList').innerHTML = options.map(({ text, count }, i) => {
         const percent = total ? Math.round(count / total * 100) : 0;
         const isLeader = count > 0 && count === top;
@@ -2198,7 +2208,10 @@ function renderVote() {
     const prefix = status === 'ended' ? '' : '目前';
     let leaderText = '還沒有人投票';
     if (leaders.length === 1) leaderText = `${prefix}最高票：${leaders[0].text}（${top} 票）`;
-    else if (leaders.length > 1) leaderText = `${prefix}平手：${leaders.map((option) => option.text).join('、')}（各 ${top} 票）`;
+    else if (leaders.length > 1) {
+        const names = leaders.slice(0, VOTE_MAX_TIED_NAMES).map((option) => option.text).join('、');
+        leaderText = `${prefix}平手：${names}${leaders.length > VOTE_MAX_TIED_NAMES ? ` 等 ${leaders.length} 項` : ''}（各 ${top} 票）`;
+    }
     document.getElementById('voteLeader').textContent = leaderText;
     if (isObsView) return;
 
@@ -2224,7 +2237,7 @@ function renderVote() {
         btn.classList.toggle('bg-white', !active);
     });
     document.getElementById('voteOptionCount').textContent = `${options.length} 個選項`;
-    document.getElementById('voteOptionChips').innerHTML = options.map(({ text }, i) => `<span class="inline-flex items-center gap-1 max-w-full pl-2 pr-1 py-0.5 rounded-md bg-white border border-[#132A46]/40 text-[11px] font-black text-[#132A46]"><span class="truncate">${i + 1}. ${escapeHtml(text)}</span><button type="button" onclick="removeVoteOption(${i})" aria-label="刪除 ${escapeHtml(text).replace(/"/g, '&quot;')}" class="shrink-0 w-4 h-4 leading-none text-[#DC2626] cursor-pointer">×</button></span>`).join('');
+    if (!running) document.getElementById('voteOptionChips').innerHTML = options.map(({ text }, i) => `<span class="inline-flex items-center gap-1 max-w-full pl-2 pr-1 py-0.5 rounded-md bg-white border border-[#132A46]/40 text-[11px] font-black text-[#132A46]"><span class="truncate">${i + 1}. ${escapeHtml(text)}</span><button type="button" onclick="removeVoteOption(${i})" aria-label="刪除 ${escapeHtml(text).replace(/"/g, '&quot;')}" class="shrink-0 w-4 h-4 leading-none text-[#DC2626] cursor-pointer">×</button></span>`).join('');
 
     const mainBtn = document.getElementById('voteMainBtn');
     mainBtn.disabled = status === 'connecting' || status === 'closing';
