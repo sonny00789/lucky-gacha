@@ -1,17 +1,26 @@
 // 開放討論的聊天室計票：把 Twitch／YouTube 的留言統一成 { userId, name, text, at }。
-// 兩種連線都回傳 { drain, close }：drain 會補讀結束前送出、還沒讀到的留言，回傳有沒有讀完整。
+// 兩種連線都回傳 { drain, close }。drain(cutoff) 會等截止前送出、還在路上的留言，回傳這場有沒有讀完整；
+// cutoff 是平台時間。等待上限由呼叫端決定（時間到會 close）。
 
 const TWITCH_JOIN_TIMEOUT_MS = 10000;
 const TWITCH_PING_MS = 30000;
 const TWITCH_SILENT_MS = 100000; // 分頁在背景時計時器最慢 60 秒一次
+const TWITCH_SETTLE_MS = 1500;
 const YT_MIN_POLL_MS = 3500;
-const YT_DRAIN_RETRY_MS = 1000;
+const YT_SETTLE_MS = 2000; // 留言送出後，過一下才會出現在 API
+const YT_RETRY_MS = 1500;
+const YT_PAGE_SIZE = 2000;
 const YT_API = 'https://www.googleapis.com/youtube/v3';
 
-// 整則留言只有數字才算票：1、#1、１、1️⃣。看不見的字元（Twitch 外掛用來重複發言）先去掉
+// 整則留言只有數字才算票：1、#1、１、1️⃣、🔟。看不見的字元（Twitch 外掛用來重複發言）先去掉。
+// 不用 NFKC 正規化，否則「1²」會變成 12
 export function parseVoteNumber(text) {
-    const clean = String(text ?? '').normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFE0F\uFEFF\u20E3\u{E0000}-\u{E007F}]/gu, '').trim();
-    const match = clean.match(/^#?\s*0*([1-9]\d?)$/);
+    const clean = String(text ?? '')
+        .replace(/[\u200B-\u200D\u2060\uFE0F\uFEFF\u20E3\u{E0000}-\u{E007F}]/gu, '')
+        .replace(/[０-９＃]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .trim()
+        .replace(/^(#?\s*)🔟$/u, '$110');
+    const match = clean.match(/^#?\s*0*([1-9]\d*)$/);
     return match ? Number(match[1]) : 0;
 }
 
@@ -33,6 +42,7 @@ export function openTwitchChat(channel, { onReady, onMessage, onDown, onFail }) 
     let closed = false;
     let everJoined = false;
     let online = false;
+    let hadGap = false; // 斷線期間的留言補不回來
     let attempt = 0;
     let retryTimer = null;
 
@@ -82,6 +92,7 @@ export function openTwitchChat(channel, { onReady, onMessage, onDown, onFail }) 
             clearInterval(pingTimer);
             if (closed || ws !== socket) return;
             online = false;
+            hadGap ||= everJoined;
             if (!everJoined) {
                 closed = true;
                 onFail('連不到這個 Twitch 聊天室，請檢查頻道網址或稍後再試');
@@ -94,7 +105,10 @@ export function openTwitchChat(channel, { onReady, onMessage, onDown, onFail }) 
     connect();
 
     return {
-        drain: async () => online,
+        async drain() {
+            if (online) await new Promise((resolve) => setTimeout(resolve, TWITCH_SETTLE_MS));
+            return online && !hadGap;
+        },
         close() {
             closed = true;
             clearTimeout(retryTimer);
@@ -119,20 +133,23 @@ export function openYoutubeChat(videoId, apiKey, { onReady, onMessage, onDown, o
     let timer = null;
     let inFlight = null;
     let failures = 0;
+    let nextReadAt = 0;
+    const aborter = new AbortController();
 
     const api = async (path, params) => {
-        const res = await fetch(`${YT_API}/${path}?${new URLSearchParams({ ...params, key: apiKey })}`);
+        const res = await fetch(`${YT_API}/${path}?${new URLSearchParams({ ...params, key: apiKey })}`, { signal: aborter.signal });
         if (res.ok) return res.json();
         const reason = (await res.json().catch(() => null))?.error?.errors?.[0]?.reason;
-        const transient = res.status >= 500 || res.status === 429 || reason === 'rateLimitExceeded';
+        const transient = res.status >= 500 || res.status === 429 || reason === 'rateLimitExceeded' || reason === 'userRateLimitExceeded';
         throw Object.assign(new Error(describeYoutubeError(res.status, reason)), { fatal: !transient });
     };
 
     const readPage = async () => {
-        const params = { part: 'snippet,authorDetails', liveChatId: chatId, maxResults: '2000' };
+        const params = { part: 'snippet,authorDetails', liveChatId: chatId, maxResults: String(YT_PAGE_SIZE) };
         if (pageToken) params.pageToken = pageToken;
         const data = await api('liveChat/messages', params);
         pageToken = data.nextPageToken || pageToken;
+        nextReadAt = Date.now() + (Number(data.pollingIntervalMillis) || 5000);
         return data;
     };
 
@@ -150,15 +167,15 @@ export function openYoutubeChat(videoId, apiKey, { onReady, onMessage, onDown, o
     };
 
     const schedule = (ms) => { timer = setTimeout(poll, ms); };
-    const nextDelay = (data) => Math.max(YT_MIN_POLL_MS, Number(data.pollingIntervalMillis) || 5000);
+    const nextDelay = () => Math.max(YT_MIN_POLL_MS, nextReadAt - Date.now());
 
     async function poll() {
         inFlight = readVotes();
         try {
-            const data = await inFlight;
+            await inFlight;
             if (closed || draining) return;
             if (failures) { failures = 0; onReady(); }
-            schedule(nextDelay(data));
+            schedule(nextDelay());
         } catch (err) {
             if (closed || draining) return;
             if (err.fatal) { closed = true; onFail(err.message); return; }
@@ -171,12 +188,13 @@ export function openYoutubeChat(videoId, apiKey, { onReady, onMessage, onDown, o
     (async () => {
         try {
             const video = await api('videos', { part: 'liveStreamingDetails', id: videoId });
+            if (closed) return;
             chatId = video.items?.[0]?.liveStreamingDetails?.activeLiveChatId;
             if (!chatId) throw new Error('找不到進行中的直播聊天室（請確認直播已開始）');
-            const history = await readPage(); // 開始前的舊留言不算票，只取讀取位置
+            await readPage(); // 開始前的舊留言不算票，只取讀取位置
             if (closed) return;
             onReady();
-            schedule(nextDelay(history));
+            schedule(nextDelay());
         } catch (err) {
             if (closed) return;
             closed = true;
@@ -185,18 +203,23 @@ export function openYoutubeChat(videoId, apiKey, { onReady, onMessage, onDown, o
     })();
 
     return {
-        async drain() {
+        async drain(cutoff) {
+            const drainAt = Date.now();
             draining = true;
             clearTimeout(timer);
             await inFlight?.catch(() => {});
-            // 暫時性錯誤就重試，等待上限由呼叫端決定（時間到會 close）
             while (!closed) {
+                await new Promise((resolve) => setTimeout(resolve, Math.max(0, nextReadAt - Date.now())));
+                if (closed) break;
+                const readAt = Date.now();
                 try {
-                    await readVotes();
-                    return true;
+                    const { items = [] } = await readVotes();
+                    // 讀到截止後的留言，或截止一小段時間後再讀已沒有更多，才算讀完
+                    if (items.some(({ snippet }) => Date.parse(snippet?.publishedAt) > cutoff)) return true;
+                    if (readAt - drainAt >= YT_SETTLE_MS && items.length < YT_PAGE_SIZE) return true;
                 } catch (err) {
                     if (err.fatal) return false;
-                    await new Promise((resolve) => setTimeout(resolve, YT_DRAIN_RETRY_MS));
+                    nextReadAt = Date.now() + YT_RETRY_MS;
                 }
             }
             return false;
@@ -204,6 +227,7 @@ export function openYoutubeChat(videoId, apiKey, { onReady, onMessage, onDown, o
         close() {
             closed = true;
             clearTimeout(timer);
+            aborter.abort();
         }
     };
 }
